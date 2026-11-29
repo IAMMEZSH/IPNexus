@@ -17,6 +17,33 @@ The server is intentionally small: Python 3.9+ standard library only, one SQLite
 
 ---
 
+<!-- LEGAL-OWNERSHIP-NOTICE -->
+<p align="center">
+  <img src="docs/legal-ownership.svg" alt="Copyright and legal ownership notice / 版权与法律声明" width="100%">
+</p>
+
+## Ownership and legal notice / 所有权与法律声明
+
+**Copyright © 2026 TENSAINT-73-936. All rights reserved.**
+**版权所有 © 2026 TENSAINT-73-936，保留一切权利。**
+
+TENSAINT-73-936 is the owner of the original source code, documentation, diagrams, screenshots, artwork and release packaging of the eight projects: **TenSaint73OS, IPNexus, CodeForge-AI, aether-os, wanjuan-ge, global-reading-room, geo-position-workstation and BATCAVE-OS**, except third-party components and public-domain material that remain subject to their own terms. Downloading, cloning, forking or using an official release does not transfer ownership.
+
+This project is distributed under the **MIT License** in [LICENSE](LICENSE). “All rights reserved” reserves all rights not expressly granted by that license or by mandatory law. Third-party components remain under their own licenses. Unauthorized cracking, circumvention of technical measures, removal or alteration of copyright/license notices, and representing an old, modified or mirrored build as an official release are prohibited and may violate the laws below. Modified or rebranded builds are not official and receive no support.
+
+**Jurisdictions / 适用法律**
+
+- **United States:** Copyright Act, **17 U.S.C. §§ 101, 106, 501, 512, 1201**; Lanham Act, **15 U.S.C. § 1125** for deceptive use of names/logos; **18 U.S.C. § 2319** where criminal copyright elements are met.
+- **United Kingdom:** **Copyright, Designs and Patents Act 1988** (CDPA 1988), including ss. 16–21, s. 296ZA and s. 107; **Trade Marks Act 1994**.
+- **China:** **《中华人民共和国著作权法》**（2020 年修正）、**《计算机软件保护条例》**、**《反不正当竞争法》**、**《民法典》**；刑法第 217、218 条在符合构成要件时适用。
+- **United Nations / international:** **UDHR (1948) Art. 27(2)**; **ICESCR (1966) Art. 15(1)(c)**; **Berne Convention (Paris Act 1971)**; **WIPO Copyright Treaty (1996)**, administered by WIPO, a UN specialized agency. The UDHR and ICESCR address State obligations and do not by themselves create a private cause of action.
+
+**Patents / 专利：** No patent is claimed or granted by this notice. “Patent” references are not a representation that a patent has been applied for or granted; if a patent is granted, it must be identified separately by jurisdiction and number. No patent license is granted.
+
+**Old versions / 旧版本：** releases published before 2026-11-29 were distributed under the MIT License. MIT permissions already granted for copies lawfully obtained cannot be revoked retroactively. Those versions are removed from official channels, unsupported, and must not be presented as current or official. This notice does not retroactively make MIT-permitted conduct infringing.
+
+Only the latest official release on GitHub (`IAMMEZSH/IPNexus`) and GitCode (`gcw_So3EkhfR/IPNexus`) is supported. See [LEGAL.md](LEGAL.md) for the full notice. This summary is informational, not legal advice; mandatory rights under local law remain unaffected.
+
 ## Contents
 
 - [What it does](#what-it-does)
