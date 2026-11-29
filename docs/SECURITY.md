@@ -12,9 +12,11 @@ IPNexus is a small self-hosted chat server. It is designed for a trusted private
 | Session tokens | SHA-256 hashes in the database; raw token in an HttpOnly cookie | Session hijack until expiry/logout |
 | Supreme key | `keys/supreme.key` (plaintext bearer secret); SHA-256 hash in settings | Full owner powers if the owner account can also be accessed |
 | Room passwords | PBKDF2 hashes in the rooms table | Private room access |
-| Messages | Plain text in SQLite | Privacy loss for everyone in the room |
+| Message text | `enc:v1:` ciphertext in SQLite, data keys in `keys/vault.json` | Privacy loss if the database and vault are both stolen |
+| File bytes | Plain files under `data/uploads/` | Anyone with the bytes can read the file |
+| Encryption vault | `keys/vault.json` (master key + wrapped data keys) | Decrypts all retained message keys |
 | Setup code | `data/setup_code.txt` before setup | Unauthorized first-owner creation if exposed before setup |
-| Access log | `data/access.log` | Metadata leakage (IPs, URLs, timestamps) |
+| Access and security logs | `data/access.log`, `data/security.log` | Metadata leakage (IPs, URLs, timestamps, rotation reasons) |
 
 ---
 
@@ -23,15 +25,18 @@ IPNexus is a small self-hosted chat server. It is designed for a trusted private
 ```text
 [Browser] --HTTP/SSE--> [Python server] --> [SQLite file]
      |                        |
-     |                        +--> [keys/supreme.key]
+     |                        +--> [keys/supreme.key]  owner activation
+     |                        +--> [keys/vault.json]   at-rest message keys
+     |                        +--> [data/uploads/]     plain file bytes
      |
-     +-- cookies / localStorage (room id only)
+     +-- cookies / localStorage (room id, preferences)
 ```
 
 - The browser is untrusted input.
 - The LAN is not assumed to be safe; plain HTTP can be sniffed.
 - The server host is trusted. Anyone with file-level access to the host owns the installation.
 - The supreme key is a bearer secret. Possession is authority, subject to logging in as the owner.
+- The vault master key is stored on the same host; at-rest encryption protects a stolen database that does not include the vault, not a compromised running host.
 
 ---
 
@@ -83,7 +88,30 @@ IPNexus is a small self-hosted chat server. It is designed for a trusted private
 - Static file paths are resolved under `web/`; traversal is rejected.
 - `keys/` and `data/` are not served by the static handler.
 
-### 3.6 Rate limiting
+### 3.6 Message encryption at rest
+
+- Construction: HKDF-SHA256 for key derivation; HMAC-SHA256 counter-mode keystream for encryption; HMAC-SHA256 Encrypt-then-MAC tag. This is a custom composition, not a standard AEAD library.
+- Envelope: `enc:v1:<key_id>:<nonce_b64>:<tag_b64>:<cipher_b64>`.
+- Each message gets a fresh random 16-byte nonce.
+- The tag is verified with `hmac.compare_digest` before decryption. Tampered rows are reported as unreadable, not returned as corrupted plaintext.
+- `keys/vault.json` stores the master key and each data key wrapped with the master. The vault is written atomically and `0600` on POSIX.
+- Rotation generates a new master key and data key every 180–420 seconds, on project file access/modification, and on manual supreme request. Old keys are retained only while referenced by stored messages.
+- Migration encrypts pre-existing plaintext message rows at startup.
+
+Limits: file bytes, filenames, usernames, room names, topics, timestamps, and the vault itself are not covered by this layer. The running server holds plaintext in memory. This is not end-to-end encryption. The file watcher is best-effort: on Windows volumes with last-access updates disabled, a pure read may not be observed, although writes, additions, and removals are. Scheduled rotation is independent.
+
+### 3.7 File transfer controls
+
+- Upload and download require authenticated membership in the target room.
+- Raw streaming upload, not multipart; 1 MiB chunks; constant memory.
+- The server refuses a file that would leave less than 64 MiB free (`507 disk_full`).
+- The body is written to a hidden `.part` file, fsynced, and atomically renamed. A failed upload leaves no visible `files` row.
+- SHA-256 is computed while streaming and stored for verification.
+- Filenames are stripped of path separators and control characters, normalized, and truncated to 180 characters. Stored names are random.
+- Downloads support `Range` and return `206`/`416` correctly; the server streams from disk.
+- File bytes are **not** encrypted at rest and are not scanned for malware. Do not accept files from untrusted users on a host you care about.
+
+### 3.8 Rate limiting
 
 Per-IP limits are applied to:
 
@@ -93,7 +121,9 @@ Per-IP limits are applied to:
 - room joins,
 - room creation,
 - message sends,
-- supreme key imports.
+- supreme key imports,
+- toolbox port checks,
+- toolbox speed-test uploads and downloads.
 
 These limits reduce casual brute force and spam. They are in-memory, per process, and are not a substitute for a reverse-proxy rate limit.
 
@@ -108,11 +138,14 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 5. **Bearer key.** A leaked `supreme.key` plus owner access is full compromise. There is no second factor.
 6. **No CSRF token.** The application relies on `SameSite=Lax`, JSON content types, and origin checks. This is reasonable for this small app but is not a formal anti-CSRF framework.
 7. **No audit trail for moderation.** The access log records requests, not who muted whom in a human-readable audit table.
-8. **No encryption at rest.** SQLite, logs, and the key file are plaintext on the host.
-9. **Single process.** In-memory rate limits and presence are not shared across multiple server instances.
-10. **Denial of service is possible.** A flood can exhaust threads, memory, or disk. Use a reverse proxy and OS limits if exposed.
-11. **Room enumeration.** A determined attacker can try numbers within rate limits; the password remains a second factor.
-12. **No message deletion.** Users cannot delete messages; SQLite file access is required for administrative removal.
+8. **Partial encryption at rest only.** Message text is encrypted, but file bytes, filenames, usernames, room names/topics, logs, the vault, and the supreme key are plaintext on the host.
+9. **Custom crypto composition.** The keystream/MAC construction is implemented with the standard library and tested against known behavior, but it is not a formally audited AEAD library. Do not treat it as equivalent to age, libsodium, or TLS.
+10. **Watcher is best-effort.** Reads may not be observed on Windows volumes with last-access updates disabled. Writes/additions/removals and scheduled rotation still work. It is not an access-control boundary.
+11. **Single process.** In-memory rate limits and presence are not shared across multiple server instances.
+12. **Denial of service is possible.** A flood can exhaust threads, memory, or disk. Uploads are bounded by a 64 MiB disk reserve but can still fill the remaining volume. Use a reverse proxy and OS limits if exposed.
+13. **Room enumeration.** A determined attacker can try numbers within rate limits; the password remains a second factor.
+14. **No message or file deletion.** Users cannot delete messages or uploaded files; SQLite/filesystem access is required for administrative removal.
+15. **No malware scanning.** Uploaded files are stored and served as-is. The browser can also be tricked into downloading an HTML/SVG file; `Content-Disposition: attachment` is used, but do not trust unknown files.
 
 ---
 
@@ -126,8 +159,10 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 - [ ] No public tunnel.
 - [ ] Owner password is unique and long.
 - [ ] `keys/supreme.key` backed up offline.
-- [ ] `data/` backed up separately.
+- [ ] `keys/vault.json` backed up with the database; without it, message text is unrecoverable.
+- [ ] `data/` including `uploads/` backed up separately.
 - [ ] Untrusted guests are on a separate isolated network.
+- [ ] Upload quota and disk-space monitoring are in place; the 64 MiB reserve is not a quota.
 
 ### Internet-facing
 
@@ -153,17 +188,21 @@ The attacker can log in as the owner but cannot activate supreme powers, cannot 
 
 The key alone activates nothing. The attacker needs an owner session. This is why the key is not a replacement for a strong password.
 
-### Stolen database, no key file
+### Stolen database, no vault and no supreme key
 
-Passwords are PBKDF2 hashes; sessions are hashed; the supreme key is only a hash. The attacker can attempt offline password cracking. Messages and metadata are readable. They cannot recover the supreme key from the hash.
+Passwords are PBKDF2 hashes; sessions are hashed; the supreme key is only a hash. The attacker can attempt offline password cracking. Message text is ciphertext without `keys/vault.json`; metadata (who, when, room, filenames, sizes) is still readable. They cannot recover the supreme key from the hash.
 
-### Stolen database and key file
+### Stolen database and vault, no supreme key
 
-Full compromise of that installation. Rotate the key by reinstalling if you can; otherwise there is no built-in key rotation in 1.0.0.
+The attacker can decrypt retained message text offline. They cannot use the vault to become owner or activate supreme powers. Treat this as a message-history breach and rotate the vault only if you accept losing old history; manual rotation keeps referenced keys, so it does not erase history by itself.
+
+### Stolen database, vault, and supreme key
+
+Full compromise of that installation. Rotate the supreme key by creating a fresh installation and migrating deliberately, or accept that the stolen key remains valid. The v1.0.0 vault rotates automatically, but the supreme key does not.
 
 ### Malicious room member
 
-They can read messages in rooms they joined and send spam within rate limits. The supreme administrator can mute or kick them. There is no per-room admin role in 1.0.0 besides the creator's password reset.
+They can read messages and download files in rooms they joined, upload files, and send spam within rate limits. The supreme administrator can mute or kick them. There is no per-room admin role in 1.0.0 besides the creator's password reset and topic edit. An uploaded file is not scanned; a malicious HTML/SVG file is served with `Content-Disposition: attachment`, but users should still treat unknown files as untrusted.
 
 ### Network sniffer on the LAN
 
@@ -187,9 +226,11 @@ There is no bug bounty program.
 ## 8. Data retention
 
 - Messages are retained until the database is deleted or edited manually.
-- Access logs grow indefinitely unless rotated externally.
+- Uploaded files are retained until `data/uploads/` and their metadata rows are removed administratively.
+- Access and security logs grow indefinitely unless rotated externally.
 - Sessions expire after 30 days.
 - Bans and mutes remain until unbanned/unmuted or the database is edited.
+- Read markers and room topics remain until the room or account is removed.
 - There is no automatic message expiry.
 
 If you need retention controls, add a scheduled SQLite cleanup appropriate for your deployment, and back up before changing data.

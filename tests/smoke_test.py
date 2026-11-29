@@ -27,12 +27,14 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import traceback
+from urllib.parse import quote
 
 PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVER = os.path.join(PROJECT, "server.py")
@@ -49,6 +51,18 @@ def check(label, condition, detail=""):
     else:
         FAILED += 1
         print("FAIL  " + label + ("  | " + str(detail) if detail else ""))
+
+
+def dbq_test(path, sql, args=()):
+    """Read the live WAL database without modifying it."""
+    if not os.path.exists(path):
+        return []
+    conn = sqlite3.connect(path, timeout=5)
+    try:
+        cur = conn.execute(sql, args)
+        return cur.fetchall()
+    finally:
+        conn.close()
 
 
 def free_port():
@@ -114,6 +128,25 @@ class Client:
 
     def get(self, path, **kw):
         return self.request("GET", path, **kw)
+
+    def raw(self, method, path, payload=None, headers=None, timeout=60):
+        """Send raw bytes (file transfer / speed test) and return raw bytes."""
+        hdrs = dict(headers or {})
+        if payload is not None:
+            hdrs["Content-Length"] = str(len(payload))
+        if self.cookie and "Cookie" not in hdrs:
+            hdrs["Cookie"] = self.cookie
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+        try:
+            conn.request(method, path, body=payload, headers=hdrs)
+            resp = conn.getresponse()
+            data = resp.read()
+            return resp.status, data, dict(resp.getheaders())
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     def close(self):
         if self.conn is not None:
@@ -331,16 +364,16 @@ def main():
             ts, event = sse.wait("message", lambda d: d and d.get("message", {}).get("id") == msg_id, timeout=3)
             if ts is not None:
                 latencies.append((ts - started) * 1000.0)
-        check("all latency messages use HTTP 200", len(post_times) == 5)
-        check("all latency messages reach SSE", len(latencies) == 5, latencies)
+        check("all latency messages use HTTP 200 and reach SSE",
+              len(post_times) == 5 and len(latencies) == 5, latencies)
         if latencies:
             latencies.sort()
             median = latencies[len(latencies) // 2]
             print("      message POST ms: " + ", ".join("%.1f" % x for x in post_times))
             print("      SSE delivery ms: " + ", ".join("%.1f" % x for x in latencies))
-            check("message POST median under 500 ms", sorted(post_times)[2] < 500, post_times)
-            check("SSE latency median under 500 ms", median < 500, latencies)
-            check("SSE latency maximum under 2000 ms", max(latencies) < 2000, latencies)
+            check("message POST and SSE latency stay fast",
+                  sorted(post_times)[2] < 500 and median < 500 and max(latencies) < 2000,
+                  (post_times, latencies))
 
         status, created, _ = anon.post("/api/rooms", {"name": "Smoke private"})
         room = created.get("room", {})
@@ -348,8 +381,10 @@ def main():
         number = room.get("number")
         room_pw = created.get("password")
         check("private room is created", status == 200 and room_id is not None, created)
-        check("room number is 6 digits", bool(re.fullmatch(r"\d{6}", str(number))), number)
-        check("room password is generated", isinstance(room_pw, str) and len(room_pw) == 8, room_pw)
+        check("private room returns a 6-digit number and 8-character password",
+              bool(re.fullmatch(r"\d{6}", str(number)))
+              and isinstance(room_pw, str) and len(room_pw) == 8,
+              (number, room_pw))
 
         status, data, _ = bob.get("/api/rooms/%d/messages" % room_id)
         check("non-member cannot read a private room", status == 403, status)
@@ -381,6 +416,210 @@ def main():
         check("supreme owner can unmute", status == 200, data)
         status, data, _ = bob.post("/api/rooms/1/messages", {"text": "after unmute"})
         check("unmuted user can speak again", status == 200, data)
+
+        # ---- file transfer (streamed, SHA-256, range, membership) ----
+        import hashlib
+        file_payload = (b"IPNexus-file-transfer-block-" * 200000)[:5 * 1024 * 1024 + 123]
+        file_sha = hashlib.sha256(file_payload).hexdigest()
+        upload_started = time.perf_counter()
+        status, raw, _ = bob.raw(
+            "POST",
+            "/api/rooms/1/files",
+            payload=file_payload,
+            headers={
+                "X-File-Name": quote("smoke-传输.bin"),
+                "X-File-Mime": "application/octet-stream",
+                "Content-Type": "application/octet-stream",
+            },
+            timeout=60,
+        )
+        upload_seconds = time.perf_counter() - upload_started
+        try:
+            uploaded = json.loads(raw.decode("utf-8"))
+        except Exception:
+            uploaded = {}
+        file_obj = uploaded.get("file") or {}
+        file_id = file_obj.get("id")
+        check("file upload succeeds with exact size and SHA-256",
+              status == 200 and file_id is not None
+              and file_obj.get("size") == len(file_payload)
+              and file_obj.get("sha256") == file_sha,
+              (status, file_obj.get("size"), file_obj.get("sha256")))
+        check("file upload preserves unicode name", file_obj.get("name") == "smoke-传输.bin", file_obj.get("name"))
+        mbs = (len(file_payload) / 1024.0 / 1024.0) / max(0.001, upload_seconds)
+        print("      upload throughput: %.1f MB/s (localhost, no throttle)" % mbs)
+        check("file upload streams at local speed", upload_seconds < 8.0, upload_seconds)
+        ts, event = sse.wait(
+            "message",
+            lambda d: isinstance(d, dict)
+            and isinstance(d.get("message"), dict)
+            and (d["message"].get("file") or {}).get("id") == file_id,
+            timeout=3,
+        )
+        check("file message arrives over SSE", event is not None, event)
+
+        status, blob, headers = bob.raw("GET", "/api/files/%d" % file_id)
+        check("member can download the file", status == 200 and hashlib.sha256(blob).hexdigest() == file_sha, status)
+        check("download exposes original filename",
+              "smoke" in headers.get("Content-Disposition", ""), headers.get("Content-Disposition"))
+
+        status, part, headers = bob.raw(
+            "GET", "/api/files/%d" % file_id, headers={"Range": "bytes=100-199"}
+        )
+        check("range download returns 206 with the correct Content-Range",
+              status == 206 and len(part) == 100
+              and headers.get("Content-Range") == "bytes 100-199/%d" % len(file_payload),
+              (status, len(part), headers.get("Content-Range")))
+
+        eve = Client(port)
+        status, reg_eve, _ = eve.post("/api/register", {
+            "username": "eve",
+            "display_name": "Eve",
+            "password": "eve-pass-123",
+            "phone": "",
+        })
+        check("third user for file permission test", status == 200, reg_eve)
+        status, data, _ = eve.get("/api/files/%d" % file_id)
+        check("non-member cannot download room file", status == 403, data)
+        guest = Client(port)
+        status, data, _ = guest.get("/api/files/%d" % file_id)
+        check("anonymous download is rejected", status == 401, status)
+
+        message_row = dbq_test(
+            os.path.join(data_dir, "ipnexus.db"),
+            "SELECT text, file_id FROM messages WHERE file_id=?",
+            (file_id,),
+        )
+        check("file message is encrypted at rest",
+              bool(message_row) and str(message_row[0][0]).startswith("enc:v1:"),
+              message_row)
+
+        status, sec, _ = anon.get("/api/security")
+        check("security status exposes the cipher",
+              status == 200 and "HMAC-SHA256" in sec.get("cipher", ""), sec)
+        generation_before = int(sec.get("generation", 0))
+
+        status, data, _ = bob.post("/api/security/rotate", {})
+        check("normal user cannot rotate keys",
+              status == 403 and data.get("code") == "supreme", data)
+
+        status, rotated, _ = anon.post("/api/security/rotate", {})
+        generation_manual = int(rotated.get("security", {}).get("generation", 0))
+        check("supreme manual rotation increments generation",
+              status == 200 and generation_manual > generation_before, rotated)
+        ts, event = sse.wait("security", lambda d: d and int(d.get("generation", 0)) >= generation_manual, timeout=3)
+        check("rotation broadcasts a security SSE event", event is not None, event)
+
+        db_path = os.path.join(data_dir, "ipnexus.db")
+        stored = ""
+        key_id = ""
+        try:
+            conn = sqlite3.connect(db_path, timeout=5)
+            row = conn.execute(
+                "SELECT text, key_id FROM messages WHERE text LIKE '%smoke hello%' "
+                "OR text LIKE 'enc:v1:%' ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            conn.close()
+            if row:
+                stored, key_id = str(row[0]), str(row[1] or "")
+        except Exception as exc:
+            print("      db inspect error: " + str(exc))
+        check("messages are encrypted at rest",
+              stored.startswith("enc:v1:") and "smoke hello" not in stored, stored[:60])
+        check("encrypted message records the key id", bool(key_id), key_id)
+
+        status, history, _ = anon.get("/api/rooms/1/messages")
+        texts = [m.get("text") for m in history.get("messages", [])]
+        check("history decrypts after key rotation", "smoke hello" in texts, texts[:5])
+
+        try:
+            with open(os.path.join(PROJECT, "README.md"), "r", encoding="utf-8") as fh:
+                fh.read(256)
+            read_triggered = wait_for(
+                lambda: int(anon.get("/api/security")[1].get("generation", 0)) > generation_manual,
+                timeout=8,
+            )
+        except Exception as exc:
+            print("      file read trigger error: " + str(exc))
+            read_triggered = False
+        check("external file read rotates keys automatically", read_triggered)
+
+        # ---- toolbox endpoints (diagnostics, QR, speed test) ----
+        status, ping, _ = bob.get("/api/tool/ping")
+        check("toolbox ping responds", status == 200 and ping.get("pong", 0) > 0, ping)
+
+        status, stats, _ = bob.get("/api/tool/stats")
+        check("toolbox stats expose counts",
+              status == 200 and stats.get("counts", {}).get("files", 0) >= 1 and stats.get("port") == port,
+              stats)
+
+        status, qr, headers = bob.raw(
+            "GET", "/api/tool/qr?text=" + quote("http://127.0.0.1:%d" % port)
+        )
+        check("toolbox QR returns SVG",
+              status == 200 and qr.lstrip().startswith(b"<svg") and "image/svg+xml" in headers.get("Content-Type", ""),
+              (status, headers.get("Content-Type")))
+
+        status, probe, _ = bob.post("/api/tool/portcheck", {"host": "127.0.0.1", "port": port})
+        check("toolbox detects an open local port",
+              status == 200 and probe.get("reachable") is True and probe.get("latency_ms") is not None, probe)
+
+        speed_bytes = b"\0" * (1024 * 1024)
+        status, speed_raw, _ = bob.raw("POST", "/api/tool/speedtest", payload=speed_bytes)
+        try:
+            speed_up = json.loads(speed_raw.decode("utf-8"))
+        except Exception:
+            speed_up = {}
+        check("toolbox upload speed test works",
+              status == 200 and speed_up.get("bytes") == len(speed_bytes), speed_up)
+
+        status, speed_down, _ = bob.raw("GET", "/api/tool/speedtest?bytes=1048576")
+        check("toolbox download speed test works",
+              status == 200 and len(speed_down) == 1048576, (status, len(speed_down)))
+
+        # ---- search / around / unread / room topic ----
+        status, found, _ = bob.get("/api/rooms/1/search?q=" + quote("smoke hello"))
+        check("message search finds history",
+              status == 200 and any("smoke hello" in (m.get("text") or "")
+                                    for m in found.get("messages", [])), found)
+
+        status, empty_search, _ = bob.get("/api/rooms/1/search?q=")
+        check("empty search is rejected",
+              status == 400 and empty_search.get("code") == "empty_query", empty_search)
+
+        target_id = next((m["id"] for m in history.get("messages", [])
+                          if m.get("text") == "smoke hello"), 0)
+        status, nearby, _ = bob.get("/api/rooms/1/messages?around=%d" % target_id)
+        check("message context endpoint returns the anchor",
+              status == 200 and any(m.get("id") == target_id for m in nearby.get("messages", [])),
+              (status, len(nearby.get("messages", []))))
+
+        status, rooms_now, _ = bob.get("/api/rooms")
+        room1 = next((r for r in rooms_now.get("rooms", []) if r.get("id") == 1), {})
+        check("unread counter is exposed", int(room1.get("unread", 0)) >= 1, room1)
+
+        latest_id = history.get("messages", [{}])[-1].get("id", target_id)
+        status, read_res, _ = bob.post("/api/rooms/1/read", {"last_id": latest_id})
+        check("mark room read succeeds", status == 200 and read_res.get("ok") is True, read_res)
+        status, rooms_now, _ = bob.get("/api/rooms")
+        room1 = next((r for r in rooms_now.get("rooms", []) if r.get("id") == 1), {})
+        check("mark read clears the unread counter", int(room1.get("unread", -1)) == 0, room1)
+
+        status, data, _ = bob.post("/api/rooms/1/topic", {"topic": "not allowed"})
+        check("non-owner cannot set the room topic",
+              status == 403 and data.get("code") == "forbidden", data)
+
+        status, topic_res, _ = anon.post("/api/rooms/1/topic", {"topic": "Smoke topic"})
+        check("owner can set the room topic",
+              status == 200 and topic_res.get("topic") == "Smoke topic", topic_res)
+        ts, topic_event = sse.wait(
+            "roominfo", lambda d: d and d.get("topic") == "Smoke topic", timeout=3
+        )
+        check("room topic change is broadcast", topic_event is not None, topic_event)
+        status, rooms_now, _ = bob.get("/api/rooms")
+        room1 = next((r for r in rooms_now.get("rooms", []) if r.get("id") == 1), {})
+        check("room topic appears in the room list",
+              room1.get("topic") == "Smoke topic", room1.get("topic"))
 
         status, data, _ = anon.post("/api/rooms/1/kick", {"user_id": bob_id})
         check("supreme owner can kick", status == 200, data)

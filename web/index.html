@@ -6,9 +6,13 @@
 <meta name="theme-color" content="#070b14">
 <title>IPNexus · IP 直连聊天</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="future.css">
 </head>
 <body>
 <div class="bg-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="fx-grid" aria-hidden="true"></div>
+<div class="fx-scan" aria-hidden="true"></div>
+<div class="fx-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
 <!-- ============ 首次安装 ============ -->
@@ -19,6 +23,9 @@
         <svg viewBox="0 0 48 48" fill="none"><path d="M24 4l17 10v20L24 44 7 34V14L24 4z" stroke="currentColor" stroke-width="2.2"/><circle cx="24" cy="24" r="3.4" fill="currentColor"/><circle cx="15.5" cy="19" r="2.2" fill="currentColor"/><circle cx="32.5" cy="19" r="2.2" fill="currentColor"/><circle cx="15.5" cy="29.5" r="2.2" fill="currentColor"/><circle cx="32.5" cy="29.5" r="2.2" fill="currentColor"/><path d="M24 24l-8.5-5M24 24l8.5-5M24 24l-8.5 5.5M24 24l8.5 5.5" stroke="currentColor" stroke-width="1.6"/></svg>
       </span>
       <div><strong>IPNexus</strong><small>IP 直连聊天平台</small></div>
+    </div>
+    <div class="crypt-strip" aria-hidden="true">
+      <i></i><span>VAULT CIPHER</span><b>HMAC-SHA256 / HKDF / AUTO-ROTATE</b>
     </div>
     <div class="step-tag">首次安装 · 1 / 1</div>
     <h1>创建最高管理员</h1>
@@ -79,6 +86,9 @@
       </span>
       <div><strong>IPNexus</strong><small>用 IP:端口，把设备连在一起</small></div>
     </div>
+    <div class="crypt-strip" aria-hidden="true">
+      <i></i><span>SECURE LINK</span><b>IP:PORT / LAN DISCOVERY / ENCRYPTED VAULT</b>
+    </div>
     <div class="tabs" role="tablist">
       <button type="button" class="tab active" data-auth-tab="login" role="tab">登录</button>
       <button type="button" class="tab" data-auth-tab="register" role="tab">注册</button>
@@ -129,6 +139,7 @@
         <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.6" stroke="currentColor" stroke-width="1.7"/><path d="M3.6 12h16.8M12 3.4c2.5 2.4 3.8 5.3 3.8 8.6S14.5 18.2 12 20.6C9.5 18.2 8.2 15.3 8.2 12S9.5 5.8 12 3.4z" stroke="currentColor" stroke-width="1.5"/></svg>
       </span>
       <span class="lobby-txt"><b>世界大厅</b><small>全球用户公共房间</small></span>
+      <span class="lobby-unread hidden" id="lobby-unread"></span>
       <span class="lobby-online" id="lobby-online"></span>
     </button>
 
@@ -147,6 +158,7 @@
     </div>
 
     <div class="side-bottom">
+      <button type="button" id="btn-prefs" class="guide-btn">偏好设置 · 通知 / 快捷键</button>
       <button type="button" id="btn-guide" class="guide-btn">联机指南 · 端口 / 代理 / 安全</button>
       <div id="sidebar-user" class="sidebar-user"></div>
     </div>
@@ -160,6 +172,14 @@
         <div id="chat-sub" class="chat-sub">连接中…</div>
       </div>
       <div class="chat-head-actions">
+        <button type="button" id="btn-search" class="ghost-btn" title="搜索当前房间消息（Ctrl/Cmd + K）">搜索</button>
+        <button type="button" id="btn-security" class="security-chip" title="加密保险库状态">
+          <span class="sec-led" aria-hidden="true"></span>
+          <span class="sec-chip-label">VAULT</span>
+          <b id="security-gen">--</b>
+          <span class="sec-chip-unit">GEN</span>
+        </button>
+        <button type="button" id="btn-toolbox" class="ghost-btn toolbox-open" title="打开万能工具箱">工具箱</button>
         <span id="conn-badge" class="conn-badge off">连接中</span>
         <button type="button" id="btn-room-info" class="ghost-btn">房间信息</button>
         <button type="button" id="btn-members-toggle" class="ghost-btn members-toggle">成员</button>
@@ -172,6 +192,9 @@
       <button type="button" id="btn-banner-activate" class="banner-btn">导入密钥</button>
     </div>
     <div id="conn-warning" class="banner warn-banner hidden">实时连接已断开，正在自动重连…</div>
+    <div id="room-topic" class="room-topic hidden">
+      <b>公告</b><span id="room-topic-text"></span>
+    </div>
 
     <div id="messages" class="messages" aria-live="polite">
       <div class="empty-state" id="messages-empty">
@@ -182,11 +205,22 @@
     </div>
 
     <div id="muted-bar" class="muted-bar hidden"></div>
+    <div id="upload-tray" class="upload-tray hidden" aria-live="polite"></div>
 
     <form id="composer" class="composer">
-      <textarea id="msg-input" maxlength="2000" rows="1" placeholder="说点什么…（Enter 发送，Shift+Enter 换行）" autocomplete="off"></textarea>
+      <input type="file" id="file-input" multiple hidden>
+      <button type="button" id="btn-attach" class="attach-btn" title="发送文件（不限大小，按网络带宽传输）" aria-label="发送文件">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6.5v9a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10a1.5 1.5 0 0 1-3 0V7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <textarea id="msg-input" maxlength="2000" rows="1" placeholder="说点什么…（Enter 发送，Shift+Enter 换行；可拖入文件）" autocomplete="off"></textarea>
       <button type="submit" id="btn-send" class="btn-primary send-btn">发送</button>
     </form>
+    <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+      <div class="drop-zone">
+        <b>释放文件即开始传输</b>
+        <span>按当前网络带宽上传，不压缩、不限速</span>
+      </div>
+    </div>
   </section>
 
   <aside id="members-panel" class="members">
@@ -299,6 +333,197 @@
   </div>
 </dialog>
 
+<dialog id="dlg-security" class="modal wide security-modal">
+  <form method="dialog" class="modal-head"><h3>加密链路 · 密钥保险库</h3><button class="icon-btn" value="cancel" aria-label="关闭">×</button></form>
+  <div class="security-box">
+    <div class="vault-hero">
+      <div class="vault-ring" aria-hidden="true">
+        <span id="security-gen-big">--</span>
+        <small>GEN</small>
+      </div>
+      <div class="vault-hero-copy">
+        <b>消息静态加密已启用</b>
+        <p>每条消息使用独立 256 位数据密钥封装。密钥由随机主密钥包裹，保存在 <code>keys/vault.json</code>，服务器重启、定时随机轮换、检测到项目文件被读取 / 复制 / 打开时都会重新生成。</p>
+      </div>
+    </div>
+    <div id="security-error" class="vault-error hidden"></div>
+    <div id="security-vault-rows" class="security-vault-rows"></div>
+    <div class="vault-actions">
+      <button type="button" id="btn-security-rotate" class="btn-primary" disabled>立即轮换全部数据密钥</button>
+      <button type="button" id="btn-security-refresh" class="btn-ghost">刷新状态</button>
+    </div>
+    <p class="fine">最高权限密钥与数据保险库彼此独立：数据密钥轮换不会让最高权限密钥失效。密钥材料不会通过网页接口返回；网页只能看到世代号、密钥 ID 与轮换原因。请勿在不可信网络中依赖明文 HTTP 传输，跨网络部署请启用 TLS。</p>
+  </div>
+</dialog>
+
+<dialog id="dlg-toolbox" class="modal wide toolbox-modal">
+  <form method="dialog" class="modal-head"><h3>万能工具箱</h3><button class="icon-btn" value="cancel" aria-label="关闭">×</button></form>
+  <div class="toolbox-shell">
+    <div class="toolbox-hero">
+      <div class="toolbox-hero-copy">
+        <span class="tool-eyebrow">IPNEXUS // FIELD KIT</span>
+        <b>网络 · 传输 · 加密 · 诊断</b>
+        <p>全部在本机或私有服务器上执行，不依赖公网服务。</p>
+      </div>
+      <div id="toolbox-chips" class="toolbox-chips"></div>
+    </div>
+    <div class="toolbox-grid">
+      <section class="tool-card span-2">
+        <header class="tool-head">
+          <span class="tool-id">01</span>
+          <h4>链路遥测</h4>
+          <button type="button" id="tool-ping-run" class="mini-btn">重新测量</button>
+        </header>
+        <div id="tool-ping-bars" class="ping-bars" aria-hidden="true"></div>
+        <div id="tool-ping-result" class="tool-readout">等待测量…</div>
+        <div id="tool-link-info" class="tool-kv"></div>
+      </section>
+
+      <section class="tool-card">
+        <header class="tool-head"><span class="tool-id">02</span><h4>IP:端口检测</h4></header>
+        <form id="tool-port-form" class="tool-form">
+          <label>主机 / IP
+            <input name="host" maxlength="255" placeholder="192.168.2.140" spellcheck="false" required>
+          </label>
+          <label>端口
+            <input name="port" inputmode="numeric" maxlength="5" placeholder="8765" required>
+          </label>
+          <button type="submit" class="btn-primary">检测连通性</button>
+        </form>
+        <button type="button" id="tool-port-current" class="tool-link-btn">填入当前服务器</button>
+        <div id="tool-port-result" class="tool-result">仅允许检测局域网 / 本机地址。</div>
+      </section>
+
+      <section class="tool-card">
+        <header class="tool-head"><span class="tool-id">03</span><h4>接入二维码</h4></header>
+        <div class="qr-frame">
+          <img id="tool-qr-img" alt="局域网接入二维码" width="196" height="196">
+        </div>
+        <select id="tool-qr-select" class="tool-select" aria-label="选择接入地址"></select>
+        <div class="tool-btn-row">
+          <button type="button" id="tool-copy-url" class="btn-ghost">复制地址</button>
+          <a id="tool-open-url" class="btn-ghost tool-link-a" href="#" target="_blank" rel="noopener">打开</a>
+        </div>
+      </section>
+
+      <section class="tool-card span-2">
+        <header class="tool-head"><span class="tool-id">04</span><h4>链路带宽测速</h4></header>
+        <div class="tool-speed-row">
+          <label>测试数据量
+            <select id="tool-speed-size" class="tool-select">
+              <option value="4194304">4 MB</option>
+              <option value="16777216" selected>16 MB</option>
+              <option value="67108864">64 MB</option>
+            </select>
+          </label>
+          <button type="button" id="tool-speed-up" class="btn-primary">上传测速</button>
+          <button type="button" id="tool-speed-down" class="btn-primary">下载测速</button>
+        </div>
+        <div class="speed-track"><i id="tool-speed-bar"></i></div>
+        <div id="tool-speed-result" class="tool-readout">尚未测速。上传/下载直接跑满当前链路，不落盘、不生成聊天文件。</div>
+      </section>
+
+      <section class="tool-card">
+        <header class="tool-head"><span class="tool-id">05</span><h4>编码 / 哈希</h4></header>
+        <textarea id="tool-text" class="tool-textarea" rows="4" placeholder="输入要处理的文本…" spellcheck="false"></textarea>
+        <div class="tool-btn-row wrap">
+          <button type="button" class="mini-btn" data-tool-code="b64e">Base64 编码</button>
+          <button type="button" class="mini-btn" data-tool-code="b64d">Base64 解码</button>
+          <button type="button" class="mini-btn" data-tool-code="urle">URL 编码</button>
+          <button type="button" class="mini-btn" data-tool-code="urld">URL 解码</button>
+          <button type="button" class="mini-btn" data-tool-code="sha">SHA-256</button>
+          <button type="button" class="mini-btn" data-tool-code="copy">复制结果</button>
+        </div>
+        <pre id="tool-text-result" class="tool-pre">结果会显示在这里。</pre>
+      </section>
+
+      <section class="tool-card">
+        <header class="tool-head"><span class="tool-id">06</span><h4>随机密码</h4></header>
+        <div class="tool-pw" id="tool-pw">点击生成</div>
+        <label class="tool-range">长度 <b id="tool-pw-len">24</b>
+          <input type="range" id="tool-pw-size" min="8" max="64" value="24">
+        </label>
+        <label class="tool-check"><input type="checkbox" id="tool-pw-symbols" checked> 包含符号</label>
+        <div class="tool-btn-row">
+          <button type="button" id="tool-pw-gen" class="btn-primary">生成</button>
+          <button type="button" id="tool-pw-copy" class="btn-ghost">复制</button>
+        </div>
+        <p class="fine">使用浏览器加密随机源生成，不发送到服务器。</p>
+      </section>
+
+      <section class="tool-card span-2">
+        <header class="tool-head">
+          <span class="tool-id">07</span><h4>服务器状态</h4>
+          <button type="button" id="tool-stats-refresh" class="mini-btn">刷新</button>
+        </header>
+        <div id="tool-stats" class="tool-stat-grid">
+          <div class="tool-stat-empty">读取中…</div>
+        </div>
+      </section>
+
+      <section class="tool-card">
+        <header class="tool-head"><span class="tool-id">08</span><h4>快捷动作</h4></header>
+        <div class="tool-actions">
+          <button type="button" id="tool-open-transfer" class="tool-action">发送文件到当前房间</button>
+          <button type="button" id="tool-open-discover" class="tool-action">发现局域网服务器</button>
+          <button type="button" id="tool-open-security" class="tool-action">打开密钥保险库</button>
+          <button type="button" id="tool-open-guide" class="tool-action">联机与端口指南</button>
+          <button type="button" id="tool-copy-report" class="tool-action">复制诊断报告</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dlg-search" class="modal wide search-modal">
+  <form method="dialog" class="modal-head"><h3>搜索当前房间</h3><button class="icon-btn" value="cancel" aria-label="关闭">×</button></form>
+  <div class="search-shell">
+    <div class="search-box">
+      <input id="search-input" type="search" maxlength="80" placeholder="输入关键词，搜索全部历史消息与文件名" autocomplete="off" spellcheck="false">
+      <button type="button" id="search-go" class="btn-primary">搜索</button>
+    </div>
+    <div id="search-results" class="search-results">
+      <div class="search-empty">输入关键词后回车。搜索范围是当前房间的全部历史消息，包括文件名。</div>
+    </div>
+    <p class="search-hint">快捷键 Ctrl/Cmd + K 打开搜索。点击结果会加载该消息前后的上下文并高亮定位。</p>
+  </div>
+</dialog>
+
+<dialog id="dlg-prefs" class="modal prefs-modal">
+  <form method="dialog" class="modal-head"><h3>偏好设置</h3><button class="icon-btn" value="cancel" aria-label="关闭">×</button></form>
+  <div class="prefs-shell">
+    <label class="pref-row">
+      <span><b>新消息提示音</b><small>窗口不在前台时，用合成提示音提醒</small></span>
+      <input type="checkbox" id="pref-sound">
+    </label>
+    <label class="pref-row">
+      <span><b>系统桌面通知</b><small>需要浏览器授权；部分手机浏览器不支持</small></span>
+      <input type="checkbox" id="pref-notify">
+    </label>
+    <label class="pref-row">
+      <span><b>紧凑模式</b><small>收紧消息间距，一屏显示更多内容</small></span>
+      <input type="checkbox" id="pref-compact">
+    </label>
+    <label class="pref-row">
+      <span><b>自动滚动</b><small>新消息到来时，如果已经在底部就自动跟随</small></span>
+      <input type="checkbox" id="pref-autoscroll">
+    </label>
+    <div class="shortcut-block">
+      <h4>键盘快捷键</h4>
+      <div class="shortcut-row"><span>搜索当前房间</span><kbd>Ctrl / Cmd + K</kbd></div>
+      <div class="shortcut-row"><span>创建私密房间</span><kbd>Ctrl / Cmd + Alt + N</kbd></div>
+      <div class="shortcut-row"><span>加入房间</span><kbd>Ctrl / Cmd + Alt + J</kbd></div>
+      <div class="shortcut-row"><span>切换上一个 / 下一个房间</span><kbd>Alt + ↑ / ↓</kbd></div>
+      <div class="shortcut-row"><span>聚焦输入框</span><kbd>/</kbd></div>
+      <div class="shortcut-row"><span>打开工具箱</span><kbd>Ctrl / Cmd + B</kbd></div>
+    </div>
+    <div class="pref-actions">
+      <button type="button" id="btn-prefs-reset" class="btn-ghost">恢复默认</button>
+      <button type="button" id="btn-prefs-close" class="btn-primary">完成</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="dlg-member" class="modal">
   <form method="dialog" class="modal-head"><h3>成员管理</h3><button class="icon-btn" value="cancel" aria-label="关闭">×</button></form>
   <div id="member-manage" class="member-manage"></div>
@@ -338,14 +563,14 @@
       <p>私密房间需要 6 位房间号 + 密码，两者缺一不可；房主可重置密码。最高管理员持有密钥文件时才能免密进入任意房间、踢人、禁言；不导入密钥，即使账号密码手机号全部正确也没有最高权限。任何人对最高管理员的踢人/禁言都会被服务器拒绝。</p>
     </section>
     <section>
-      <h4>5. 安全边界</h4>
-      <p>密码使用 PBKDF2 哈希存储，会话 Cookie 为 HttpOnly。未配置 HTTPS 时，公网传输不加密，请勿在不可信网络中传敏感内容；正式公网部署建议用 <code>--cert/--key</code> 启用 TLS。手机号只作登录标识，没有短信验证。请遵守所在地区法律法规使用。</p>
+      <h4>5. 安全与加密边界</h4>
+      <p>密码使用 PBKDF2 哈希存储，会话 Cookie 为 HttpOnly。聊天消息在数据库中静态加密：每条消息使用独立数据密钥，经 HKDF-SHA256 派生、HMAC-SHA256 计数器流加密并做 Encrypt-then-MAC 完整性校验。保险库位于 <code>keys/vault.json</code>，启动时、每 180–420 秒、以及检测到项目文件被外部读取/复制/打开时会自动轮换密钥；只有最高权限可手动轮换。未配置 HTTPS 时，公网传输仍不加密，请勿在不可信网络中传敏感内容；正式公网部署建议用 <code>--cert/--key</code> 启用 TLS。手机号只作登录标识，没有短信验证。请遵守所在地区法律法规使用。</p>
     </section>
     <div id="guide-urls" class="guide-urls"></div>
   </div>
 </dialog>
 
-<noscript><p style="padding:24px;color:#fff">需要启用 JavaScript 才能使用 IPNexus。</p></noscript>
+<noscript><p class="noscript-note">需要启用 JavaScript 才能使用 IPNexus。</p></noscript>
 <script src="app.js"></script>
 </body>
 </html>

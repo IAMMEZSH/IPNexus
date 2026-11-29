@@ -456,11 +456,119 @@ The client de-duplicates by message id. If you see duplicates across a refresh, 
 
 ### 11.4 History is missing
 
-The initial load returns the most recent 200 messages. Older messages remain in SQLite but are not loaded by the UI in 1.0.0.
+The initial load returns the most recent 200 messages. Older messages remain in SQLite. Use search and the result's context jump to load 51 older + 50 newer messages around a hit. Search itself scans only the newest 4,000 messages in that room; older-than-4,000 history is not searchable from the UI.
+
+### 11.5 After a key rotation, old messages show an unreadable marker
+
+The active key changed, but a message's original data key is missing from `keys/vault.json`. This happens if the vault was deleted, replaced, restored from a different installation, or a row's `key_id` was edited. It cannot be repaired without the matching vault. Restore `keys/vault.json` from the backup that was taken with the database.
 
 ---
 
-## 12. Access log
+## 12. Files and transfers
+
+### 12.1 Upload button does nothing
+
+- Confirm a room is open and the account is still a member.
+- Look at the upload tray for a queued item.
+- Open the browser console and check the network request to `/api/rooms/<id>/files`.
+- A `403 origin` means the page was loaded from a different origin or a proxy rewrote `Host`; use the address the server actually prints.
+
+### 12.2 `507 disk_full`
+
+The server keeps 64 MiB free and refuses a file that would consume the reserve. Free space on the volume that contains `data/`. This reserve is not a per-user quota; a determined user can still fill the remaining disk.
+
+### 12.3 Upload stops or `upload_interrupted`
+
+The connection was interrupted, the browser slept, or the server closed the socket. The partial `.part` file is removed. Retry; for very large files prefer a cable/stable Wi-Fi and keep the tab awake.
+
+### 12.4 Download is `403`, `404`, `410`, or `416`
+
+| Status | Meaning |
+| --- | --- |
+| `403 not_member` | Your account is not a member of the file's room |
+| `404 file_not_found` | The metadata row or stored name is invalid |
+| `410 file_missing` | The `files` row exists but bytes under `data/uploads/` are gone |
+| `416` | The Range header is unsatisfiable; retry without Range or with a valid byte range |
+
+### 12.5 Download is much slower than upload
+
+Check the client's Wi-Fi, the server's disk, and any reverse proxy. The server streams with no throttle. A proxy may buffer or rate-limit; bypass it on the LAN.
+
+### 12.6 File exists but list/search does not show it
+
+Files appear through their message row. If that row was manually deleted, the file is orphaned. Restore the database or add a matching row deliberately; do not edit live production tables without a backup.
+
+---
+
+## 13. Encryption and rotation
+
+### 13.1 Generation rotates constantly
+
+The watcher is intentionally sensitive. An editor, backup tool, antivirus, or indexer that repeatedly touches project files can trigger rotations after each 4-second cooldown. Check `data/security.log` for the `file:` reason. If a tool is the cause, exclude the project directory from that tool or accept the rotations; chat remains functional.
+
+### 13.2 Generation never rotates
+
+- Check `/api/security` for `generation` and `last_reason`.
+- Confirm the server process is the current build and `keys/vault.json` exists.
+- A manual rotation requires an activated supreme session; ordinary accounts get `403`.
+- On Windows, a pure read may not update last-access metadata. A write, copy, add, or remove should still trigger; the 180–420 second scheduled rotation is independent.
+
+### 13.3 Messages are unreadable after moving the project
+
+You copied `data/ipnexus.db` without `keys/vault.json`, or replaced the vault. Restore the matching vault. A new vault cannot decrypt old ciphertext.
+
+### 13.4 `security.log` says `vault_recovery`
+
+The existing vault could not be decoded at startup and a new one was created. The old ciphertext is now unreadable. Stop the server, restore `keys/vault.json` from backup, and restart before accepting new messages.
+
+### 13.5 Does this protect files?
+
+No. Only message text is encrypted at rest. Uploaded file bytes, filenames, room names, usernames, and logs are plaintext on the host. Use full-disk encryption for those.
+
+---
+
+## 14. Search, unread markers, topics, and toolbox
+
+### 14.1 Search finds nothing
+
+- Search scans only the current room's newest 4,000 messages.
+- The query must be 1–80 characters.
+- It matches text and attachment filenames, not file contents, usernames, or other rooms.
+- If the message is older than the window, it cannot be found.
+- A non-member receives `403`.
+
+### 14.2 Clicking a search result does not scroll or flash
+
+The context window requests `around=<id>`. If the message was deleted manually or the network failed, the client cannot position it. Reload the room and retry. Check the browser console for `/api/rooms/<id>/messages?around=...`.
+
+### 14.3 The unread badge does not clear
+
+Opening the room and receiving messages while the tab is visible should mark it read. If it does not:
+
+- confirm the account is a member;
+- check the network request to `/api/rooms/<id>/read`;
+- the server clamps `last_id` to the latest message and never decreases it;
+- a second browser tab for the same account may mark messages read while the first is hidden, because markers are per account.
+
+### 14.4 I cannot edit the room topic
+
+Only the room creator or an activated supreme administrator may set it. Other members receive `403`.
+
+### 14.5 Toolbox port check refuses a public address
+
+That is intentional. The endpoint resolves the host and requires every address to be private, loopback, or link-local. It is a LAN diagnostic, not an internet port scanner.
+
+### 14.6 Toolbox speed test is capped
+
+Each speed-test request is limited to 64 MiB, and upload/download calls are rate-limited. It is a quick measurement, not a bandwidth certification. Use a large real file transfer for sustained throughput.
+
+### 14.7 QR code is not accepted by a camera
+
+The QR contains a plain `http://` LAN URL. Some camera apps refuse non-HTTPS links. Type the URL into Safari, or scan with a QR app that allows HTTP. Ensure the phone is on the same Wi-Fi and the URL uses the current LAN IP.
+
+---
+
+## 15. Access log
 
 `data/access.log` records the client IP, time, request line, status code, and user agent (if sent).
 
@@ -485,7 +593,7 @@ The log grows. Rotate or truncate it if disk space matters.
 
 ---
 
-## 13. Resetting a development instance
+## 16. Resetting a development instance
 
 Stop the server. Then:
 
@@ -494,13 +602,13 @@ mv data data-backup
 mv keys keys-backup
 ```
 
-Start again. This creates a fresh setup code and a fresh owner key. Do not do this on a production installation without a backup.
+Start again. This creates a fresh setup code, a fresh owner key, and a fresh encryption vault. Do not do this on a production installation without a backup. Old encrypted messages cannot be read with the new vault.
 
 To reset only sessions, delete rows from the `sessions` table with SQLite; this logs everyone out but keeps accounts and rooms. Back up first.
 
 ---
 
-## 14. Collecting a useful report
+## 17. Collecting a useful report
 
 If you need help, include:
 
@@ -508,9 +616,9 @@ If you need help, include:
 - exact command used to start the server,
 - the full traceback (redact secrets),
 - whether localhost and LAN IP work,
-- the output of `/api/meta`,
-- the relevant lines of `data/access.log` (redact IPs if needed),
+- the output of `/api/meta` and `/api/security`,
+- the relevant lines of `data/access.log` and `data/security.log` (redact IPs if needed),
 - browser and device,
 - whether a VPN/proxy is active.
 
-Never include `keys/supreme.key`, passwords, session cookies, or a full database dump in a public issue.
+Never include `keys/supreme.key`, `keys/vault.json`, passwords, session cookies, or a full database dump in a public issue. The vault decrypts private message history.

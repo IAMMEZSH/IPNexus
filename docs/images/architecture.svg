@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
   <title id="title">IPNexus architecture</title>
-  <desc id="desc">Browsers connect over HTTP and Server-Sent Events to a Python server. The server stores accounts, rooms, messages, sessions, bans, and mutes in SQLite. A portable supreme key file activates owner-only powers for eight hours. LAN discovery uses UDP broadcast 39001.</desc>
+  <desc id="desc">Browsers connect over HTTP and Server-Sent Events to one Python server. Messages are encrypted before being stored in SQLite; the vault holds wrapped keys. Uploaded files are streamed to disk and served with Range support. A portable supreme key file activates owner-only powers for eight hours. LAN discovery uses UDP broadcast 39001.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#07101d"/>
@@ -16,97 +16,133 @@
     <marker id="arrowGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#e7c76b"/>
     </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4adeca"/>
+    </marker>
   </defs>
-  <rect width="1200" height="720" fill="url(#bg)"/>
-  <text x="60" y="66" fill="#e8f1ff" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700">IPNexus architecture</text>
-  <text x="60" y="96" fill="#8aa0ba" font-family="Segoe UI, Arial, sans-serif" font-size="15">One self-hosted Python process, one SQLite database, any modern browser.</text>
+  <rect width="1200" height="820" fill="url(#bg)"/>
+  <text x="60" y="62" fill="#e8f1ff" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700">IPNexus architecture</text>
+  <text x="60" y="92" fill="#8aa0ba" font-family="Segoe UI, Arial, sans-serif" font-size="15">One self-hosted Python process, one SQLite database, a key vault, streamed files, any modern browser.</text>
 
   <!-- clients -->
   <g font-family="Segoe UI, Arial, sans-serif">
-    <rect x="60" y="150" width="270" height="150" rx="18" fill="#0d1c2e" stroke="#27425f"/>
-    <text x="82" y="184" fill="#dfe9f5" font-size="17" font-weight="600">Desktop browser</text>
-    <text x="82" y="210" fill="#8aa0ba" font-size="13">HTML + CSS + JavaScript</text>
-    <text x="82" y="234" fill="#8aa0ba" font-size="13">Room UI and moderation</text>
-    <text x="82" y="258" fill="#8aa0ba" font-size="13">SSE reconnect and presence</text>
+    <rect x="60" y="140" width="270" height="150" rx="18" fill="#0d1c2e" stroke="#27425f"/>
+    <text x="82" y="174" fill="#dfe9f5" font-size="17" font-weight="600">Desktop browser</text>
+    <text x="82" y="200" fill="#8aa0ba" font-size="13">HTML + CSS + JavaScript</text>
+    <text x="82" y="224" fill="#8aa0ba" font-size="13">Chat, search, file transfer</text>
+    <text x="82" y="248" fill="#8aa0ba" font-size="13">SSE reconnect and presence</text>
+    <text x="82" y="272" fill="#8aa0ba" font-size="13">Toolbox runs client-side</text>
 
-    <rect x="60" y="335" width="270" height="150" rx="18" fill="#0d1c2e" stroke="#27425f"/>
-    <text x="82" y="369" fill="#dfe9f5" font-size="17" font-weight="600">Mobile browser</text>
-    <text x="82" y="395" fill="#8aa0ba" font-size="13">iPhone Safari, Android Chrome</text>
-    <text x="82" y="419" fill="#8aa0ba" font-size="13">Same Wi-Fi or reachable server</text>
-    <text x="82" y="443" fill="#8aa0ba" font-size="13">Responsive layout</text>
+    <rect x="60" y="320" width="270" height="150" rx="18" fill="#0d1c2e" stroke="#27425f"/>
+    <text x="82" y="354" fill="#dfe9f5" font-size="17" font-weight="600">Mobile browser</text>
+    <text x="82" y="380" fill="#8aa0ba" font-size="13">iPhone Safari, Android Chrome</text>
+    <text x="82" y="404" fill="#8aa0ba" font-size="13">Same Wi-Fi or reachable server</text>
+    <text x="82" y="428" fill="#8aa0ba" font-size="13">Responsive, touch-friendly UI</text>
+    <text x="82" y="452" fill="#8aa0ba" font-size="13">Optional sound / notifications</text>
 
-    <rect x="60" y="520" width="270" height="110" rx="18" fill="#0d1c2e" stroke="#2c4a66" stroke-dasharray="5 5"/>
-    <text x="82" y="552" fill="#dfe9f5" font-size="16" font-weight="600">LAN discovery peer</text>
-    <text x="82" y="578" fill="#8aa0ba" font-size="13">UDP broadcast on port 39001</text>
-    <text x="82" y="602" fill="#8aa0ba" font-size="13">Replies with server address</text>
+    <rect x="60" y="500" width="270" height="110" rx="18" fill="#0d1c2e" stroke="#2c4a66" stroke-dasharray="5 5"/>
+    <text x="82" y="532" fill="#dfe9f5" font-size="16" font-weight="600">LAN discovery peer</text>
+    <text x="82" y="558" fill="#8aa0ba" font-size="13">UDP broadcast on port 39001</text>
+    <text x="82" y="582" fill="#8aa0ba" font-size="13">Replies with server address</text>
   </g>
 
   <!-- server -->
   <g font-family="Segoe UI, Arial, sans-serif">
-    <rect x="455" y="134" width="340" height="500" rx="22" fill="#0b1726" stroke="#315579"/>
-    <rect x="455" y="134" width="340" height="52" rx="22" fill="#12263c"/>
-    <text x="481" y="166" fill="#8ff0e3" font-size="17" font-weight="700">Python server :8765</text>
-    <text x="481" y="214" fill="#dfe9f5" font-size="15" font-weight="600">ThreadingHTTPServer</text>
-    <text x="481" y="238" fill="#8aa0ba" font-size="13">Static files under web/</text>
-    <text x="481" y="262" fill="#8aa0ba" font-size="13">JSON API and session cookies</text>
-    <text x="481" y="286" fill="#8aa0ba" font-size="13">SSE event queues per connection</text>
+    <rect x="455" y="124" width="340" height="676" rx="22" fill="#0b1726" stroke="#315579"/>
+    <rect x="455" y="124" width="340" height="52" rx="22" fill="#12263c"/>
+    <text x="481" y="156" fill="#8ff0e3" font-size="17" font-weight="700">Python server :8765</text>
 
-    <line x1="481" y1="306" x2="769" y2="306" stroke="#24415e"/>
-    <text x="481" y="334" fill="#dfe9f5" font-size="15" font-weight="600">Authentication</text>
-    <text x="481" y="358" fill="#8aa0ba" font-size="13">PBKDF2-HMAC-SHA256 passwords</text>
-    <text x="481" y="382" fill="#8aa0ba" font-size="13">30-day hashed session tokens</text>
+    <text x="481" y="206" fill="#dfe9f5" font-size="15" font-weight="600">ThreadingHTTPServer</text>
+    <text x="481" y="232" fill="#8aa0ba" font-size="13">Static web/ + JSON API</text>
+    <text x="481" y="256" fill="#8aa0ba" font-size="13">SSE queues, keep-alive</text>
+    <text x="481" y="280" fill="#8aa0ba" font-size="13">Same-origin and rate checks</text>
+
+    <line x1="481" y1="302" x2="769" y2="302" stroke="#24415e"/>
+    <text x="481" y="330" fill="#dfe9f5" font-size="15" font-weight="600">Accounts and sessions</text>
+    <text x="481" y="356" fill="#8aa0ba" font-size="13">PBKDF2-HMAC-SHA256 passwords</text>
+    <text x="481" y="380" fill="#8aa0ba" font-size="13">Hashed 30-day session tokens</text>
 
     <line x1="481" y1="402" x2="769" y2="402" stroke="#24415e"/>
-    <text x="481" y="430" fill="#dfe9f5" font-size="15" font-weight="600">Rooms and moderation</text>
-    <text x="481" y="454" fill="#8aa0ba" font-size="13">6-digit number + 8-character password</text>
-    <text x="481" y="478" fill="#8aa0ba" font-size="13">Membership stored per account</text>
-    <text x="481" y="502" fill="#8aa0ba" font-size="13">Owner immunity; bans; mutes</text>
+    <text x="481" y="430" fill="#dfe9f5" font-size="15" font-weight="600">Rooms, moderation, live state</text>
+    <text x="481" y="456" fill="#8aa0ba" font-size="13">6-digit number + 8-character password</text>
+    <text x="481" y="480" fill="#8aa0ba" font-size="13">Membership per account; unread markers</text>
+    <text x="481" y="504" fill="#8aa0ba" font-size="13">Owner immunity; kick, ban, mute; topics</text>
 
-    <line x1="481" y1="522" x2="769" y2="522" stroke="#24415e"/>
-    <text x="481" y="550" fill="#dfe9f5" font-size="15" font-weight="600">LAN discovery</text>
-    <text x="481" y="574" fill="#8aa0ba" font-size="13">UDP 39001 responder</text>
-    <text x="481" y="598" fill="#8aa0ba" font-size="13">No public tunnel and no NAT traversal</text>
+    <line x1="481" y1="526" x2="769" y2="526" stroke="#24415e"/>
+    <text x="481" y="554" fill="#dfe9f5" font-size="15" font-weight="600">Ciphertext messages and search</text>
+    <text x="481" y="580" fill="#8aa0ba" font-size="13">enc:v1: envelope, per-message nonce</text>
+    <text x="481" y="604" fill="#8aa0ba" font-size="13">HKDF + CTR keystream + HMAC tag</text>
+    <text x="481" y="628" fill="#8aa0ba" font-size="13">Search decrypts in memory for members</text>
+
+    <line x1="481" y1="650" x2="769" y2="650" stroke="#24415e"/>
+    <text x="481" y="678" fill="#dfe9f5" font-size="15" font-weight="600">Streaming files and diagnostics</text>
+    <text x="481" y="704" fill="#8aa0ba" font-size="13">Raw upload to .part, fsync, atomic rename</text>
+    <text x="481" y="728" fill="#8aa0ba" font-size="13">SHA-256; Range download; 64 MiB reserve</text>
+    <text x="481" y="752" fill="#8aa0ba" font-size="13">Ping, stats, private port check, QR, speed</text>
   </g>
 
   <!-- database -->
   <g font-family="Segoe UI, Arial, sans-serif">
-    <path d="M860 220 v230 a30 30 0 0 0 60 0 v-230 a30 30 0 0 0 -60 0" fill="#0d1c2e" stroke="#315579" transform="translate(-5,0)"/>
-    <ellipse cx="885" cy="220" rx="30" ry="12" fill="#12263c" stroke="#315579"/>
-    <text x="930" y="262" fill="#dfe9f5" font-size="17" font-weight="600">SQLite</text>
-    <text x="930" y="288" fill="#8aa0ba" font-size="13">users, sessions</text>
-    <text x="930" y="310" fill="#8aa0ba" font-size="13">rooms, memberships</text>
-    <text x="930" y="332" fill="#8aa0ba" font-size="13">messages</text>
-    <text x="930" y="354" fill="#8aa0ba" font-size="13">bans, mutes, settings</text>
-    <text x="930" y="376" fill="#8aa0ba" font-size="13">WAL mode</text>
+    <path d="M845 185 v205 a30 30 0 0 0 60 0 v-205 a30 30 0 0 0 -60 0" fill="#0d1c2e" stroke="#315579" transform="translate(-5,18)"/>
+    <ellipse cx="870" cy="203" rx="30" ry="12" fill="#12263c" stroke="#315579"/>
+    <text x="920" y="218" fill="#dfe9f5" font-size="17" font-weight="600">SQLite (WAL)</text>
+    <text x="920" y="246" fill="#8aa0ba" font-size="13">users, sessions, settings</text>
+    <text x="920" y="270" fill="#8aa0ba" font-size="13">rooms, memberships, room_reads</text>
+    <text x="920" y="294" fill="#8aa0ba" font-size="13">messages (ciphertext + key_id)</text>
+    <text x="920" y="318" fill="#8aa0ba" font-size="13">files metadata, bans, mutes</text>
+    <text x="920" y="342" fill="#8aa0ba" font-size="13">setup state; supreme hash only</text>
   </g>
 
-  <!-- key file -->
+  <!-- vault -->
   <g font-family="Segoe UI, Arial, sans-serif">
-    <rect x="855" y="430" width="290" height="150" rx="18" fill="#1a170c" stroke="#8c7130"/>
-    <text x="877" y="462" fill="#f0d58a" font-size="16" font-weight="700">keys/supreme.key</text>
-    <text x="877" y="488" fill="#c7b487" font-size="13">Portable bearer secret</text>
-    <text x="877" y="512" fill="#c7b487" font-size="13">Only SHA-256 stored in DB</text>
-    <text x="877" y="536" fill="#c7b487" font-size="13">Activation lasts 8 hours</text>
-    <text x="877" y="560" fill="#c7b487" font-size="13">Required for owner powers</text>
+    <rect x="855" y="420" width="290" height="150" rx="18" fill="#0a1a1c" stroke="#2d6f68"/>
+    <text x="877" y="452" fill="#8ff0e3" font-size="16" font-weight="700">keys/vault.json</text>
+    <text x="877" y="478" fill="#7fc9bf" font-size="13">32-byte master + wrapped data keys</text>
+    <text x="877" y="502" fill="#7fc9bf" font-size="13">Atomic write, 0600 on POSIX</text>
+    <text x="877" y="526" fill="#7fc9bf" font-size="13">Rotates every 180–420 seconds</text>
+    <text x="877" y="550" fill="#7fc9bf" font-size="13">Also on project file read/copy/change</text>
+  </g>
+
+  <!-- uploads -->
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <rect x="855" y="600" width="290" height="150" rx="18" fill="#101a2b" stroke="#315579"/>
+    <text x="877" y="632" fill="#dfe9f5" font-size="16" font-weight="700">data/uploads/</text>
+    <text x="877" y="658" fill="#8aa0ba" font-size="13">One random file per upload</text>
+    <text x="877" y="682" fill="#8aa0ba" font-size="13">Not encrypted at rest by IPNexus</text>
+    <text x="877" y="706" fill="#8aa0ba" font-size="13">Streamed; Range supported</text>
+    <text x="877" y="730" fill="#8aa0ba" font-size="13">SHA-256 stored in SQLite metadata</text>
+  </g>
+
+  <!-- supreme key -->
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <rect x="855" y="124" width="290" height="62" rx="14" fill="#1a170c" stroke="#8c7130"/>
+    <text x="877" y="148" fill="#f0d58a" font-size="14" font-weight="700">keys/supreme.key</text>
+    <text x="877" y="170" fill="#c7b487" font-size="12">Portable bearer secret; SHA-256 stored only</text>
   </g>
 
   <!-- arrows -->
   <g stroke="#6ea8fe" stroke-width="2.4" fill="none">
-    <path d="M330 225 C380 225 405 225 448 225" marker-end="url(#arrow)"/>
-    <path d="M330 410 C380 410 405 410 448 410" marker-end="url(#arrow)"/>
+    <path d="M330 215 C380 215 405 215 448 215" marker-end="url(#arrow)"/>
+    <path d="M330 395 C380 395 405 395 448 395" marker-end="url(#arrow)"/>
     <path d="M280 520 C350 520 390 440 448 400" marker-end="url(#arrow)" stroke-dasharray="6 6"/>
-    <path d="M795 330 C825 330 835 330 852 330" marker-end="url(#arrow)"/>
+    <path d="M795 270 C820 270 830 270 852 270" marker-end="url(#arrow)"/>
+    <path d="M795 690 C820 690 830 690 852 690" marker-end="url(#arrow)"/>
+  </g>
+  <g stroke="#4adeca" stroke-width="2.2" fill="none">
+    <path d="M795 570 C825 570 833 520 852 500" marker-end="url(#arrowGreen)"/>
   </g>
   <g stroke="#e7c76b" stroke-width="2.2" fill="none">
-    <path d="M855 505 C820 505 815 520 815 545" marker-end="url(#arrowGold)"/>
+    <path d="M857 186 C825 186 812 500 797 540" marker-end="url(#arrowGold)"/>
   </g>
   <g font-family="Segoe UI, Arial, sans-serif" font-size="12">
-    <text x="348" y="210" fill="#8aa0ba">HTTP / SSE</text>
-    <text x="348" y="395" fill="#8aa0ba">HTTP / SSE</text>
+    <text x="346" y="202" fill="#8aa0ba">HTTP / SSE</text>
+    <text x="346" y="382" fill="#8aa0ba">HTTP / SSE</text>
     <text x="285" y="500" fill="#8aa0ba">UDP 39001</text>
-    <text x="812" y="353" fill="#8aa0ba">SQL</text>
-    <text x="758" y="472" fill="#c7b487">import</text>
+    <text x="810" y="294" fill="#8aa0ba">SQL</text>
+    <text x="810" y="714" fill="#8aa0ba">disk</text>
+    <text x="801" y="590" fill="#7fc9bf">keys</text>
   </g>
 
-  <text x="60" y="690" fill="#5f7b98" font-family="Segoe UI, Arial, sans-serif" font-size="12">Private by default: no public tunnel, no third-party service, no external assets.</text>
+  <text x="60" y="772" fill="#5f7b98" font-family="Segoe UI, Arial, sans-serif" font-size="12">Private by default: no public tunnel, no third-party service,</text>
+  <text x="60" y="792" fill="#5f7b98" font-family="Segoe UI, Arial, sans-serif" font-size="12">no external assets. See SECURITY.md for the exact threat model.</text>
 </svg>

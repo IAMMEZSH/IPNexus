@@ -29,6 +29,11 @@ All documentation is in English. The product interface is a single-page web appl
 19. [Troubleshooting](#19-troubleshooting)
 20. [Limits and design decisions](#20-limits-and-design-decisions)
 21. [Glossary](#21-glossary)
+22. [Testing and verification](#22-testing-and-verification)
+23. [Files and large transfers](#23-files-and-large-transfers)
+24. [Search, unread state, topics, preferences, and export](#24-search-unread-state-topics-preferences-and-export)
+25. [Integrated network toolbox](#25-integrated-network-toolbox)
+26. [Encryption at rest and key rotation](#26-encryption-at-rest-and-key-rotation)
 
 ---
 
@@ -336,7 +341,9 @@ The client de-duplicates by message id. If the stream drops, the browser reconne
 
 ### 9.3 History
 
-When you open a room, the server returns the most recent 200 messages. Reconnection with an `after` cursor requests messages newer than the last seen id, up to 500 at a time. There is no infinite scroll or full-text search in 1.0.0.
+When you open a room, the server returns the most recent 200 messages. Reconnection with an `after` cursor requests messages newer than the last seen id, up to 500 at a time. Older regions can be reached through room search and its context jump (chapter 24); search scans the newest 4,000 messages. There is no continuous infinite-scroll loader; the search window and `around` query are the supported way to inspect older messages.
+
+Message text is encrypted at rest; the API decrypts it for room members transparently. See chapter 26 for the encryption and rotation model.
 
 ### 9.4 Muted state
 
@@ -674,8 +681,11 @@ Passwords and session cookies are sent in clear text over plain HTTP. A public d
 | `data/ipnexus.db-shm` | SQLite shared memory |
 | `data/setup_code.txt` | First-run code; deleted after setup |
 | `data/access.log` | Per-request access log |
+| `data/security.log` | Key generation changes and watcher events |
+| `data/uploads/` | Uploaded file bodies under random storage names |
 | `keys/supreme.key` | Owner bearer key |
-| `web/` | Static frontend |
+| `keys/vault.json` | Master key and wrapped data keys for at-rest message encryption |
+| `web/` | Static frontend (`index.html`, `app.js`, `styles.css`, `future.css`) |
 | `server.py` | Server code |
 
 ### 17.2 Backup while stopped
@@ -696,7 +706,7 @@ Use SQLite's online backup:
 python3 -c "import sqlite3; s=sqlite3.connect('data/ipnexus.db'); d=sqlite3.connect('data/backup.db'); s.backup(d); d.close(); s.close()"
 ```
 
-Then back up `data/backup.db` and `keys/supreme.key`. This produces a consistent database snapshot without stopping the server.
+Then back up `data/backup.db`, `data/uploads/`, `keys/supreme.key`, and `keys/vault.json`. The database snapshot does not include uploaded file bodies, and encrypted message text cannot be read without the vault file. The vault file is written atomically, but copy it only after the backup query completes so its key generation is at least as new as the database snapshot.
 
 ### 17.4 Restore
 
@@ -708,6 +718,8 @@ Then back up `data/backup.db` and `keys/supreme.key`. This produces a consistent
 
 If the key is missing but the database is intact, the owner account still exists; supreme powers require a key whose SHA-256 matches the stored hash. A backup that excludes `keys/supreme.key` is incomplete for owner recovery.
 
+If `keys/vault.json` is missing, the server starts with a new vault and previously encrypted message text becomes permanently unreadable (a clear unreadable-message marker). A backup that excludes the vault is incomplete for message history. Uploaded files do not depend on the vault.
+
 ### 17.5 Migration to another machine
 
 Copy:
@@ -717,19 +729,19 @@ Copy:
 - `data/`
 - `keys/`
 
-The hostname and IP can change. The session cookie is bound to the browser's stored cookie and the server address; after changing the address, users may need to log in again. Accounts, rooms, messages, and the key remain.
+The hostname and IP can change. The session cookie is bound to the browser's stored cookie and the server address; after changing the address, users may need to log in again. Accounts, rooms, messages, uploaded files, and both keys remain.
 
-Do not copy `data/` while the server is writing unless you used the SQLite backup method.
+Do not copy `data/` while the server is writing unless you used the SQLite backup method. `data/uploads/` must be copied together with the database; otherwise file cards point to missing bytes. `keys/vault.json` must be copied with the database; otherwise encrypted message text is unreadable.
 
 ### 17.6 Upgrade
 
 1. Stop the server.
-2. Back up `data/` and `keys/`.
-3. Replace `server.py` and `web/` with the new version.
+2. Back up `data/` and `keys/` (including `uploads/` and `vault.json`).
+3. Replace `server.py`, `web/`, the launchers, and the docs with the new version.
 4. Start the server.
-5. Check `/api/meta` and test login + message delivery.
+5. Check `/api/meta`, `/api/security`, login, a test message, and a test file download.
 
-Database schema changes are applied automatically. The old `members` table, if present, is migrated to account-based `memberships` on first start.
+Database schema changes are applied automatically. The old `members` table, if present, is migrated to account-based `memberships` on first start. Existing plaintext messages are encrypted in place during startup migration; keep the vault file with the database from that point onward.
 
 ### 17.7 Reset
 
@@ -738,9 +750,9 @@ To create a completely new installation:
 1. Stop the server.
 2. Rename `data/` and `keys/` to `data-old/` and `keys-old/` (do not delete them until you are sure).
 3. Start the server.
-4. A new setup code and a new owner key are generated.
+4. A new setup code, a new owner key, and a new encryption vault are generated.
 
-This is destructive from the application's point of view. There is no in-app "reset all data" button.
+This is destructive from the application's point of view. There is no in-app "reset all data" button. Old encrypted messages cannot be read with a new vault, even if you later copy the old database back without its matching `vault.json`.
 
 ---
 
@@ -752,18 +764,23 @@ This is destructive from the application's point of view. There is no in-app "re
 - Session tokens are random and stored as hashes.
 - The supreme key is stored as a hash; the plaintext key exists only in `keys/supreme.key` and in the owner's import request.
 - Room passwords are hashed.
+- Message text is encrypted at rest with per-message keys and an Encrypt-then-MAC tag.
+- Data keys rotate every 180–420 seconds and when project files are read, copied/opened, modified, added, or removed.
+- File uploads require membership, are streamed to a temporary file with a 64 MiB disk reserve, are fsynced, atomically renamed, and SHA-256 hashed.
 - Owner immunity and supreme checks are enforced server-side.
 - Static file serving is rooted at `web/`.
 - Setup is one-time and setup-code gated.
 
 ### 18.2 What is not protected
 
-- Plain HTTP traffic can be intercepted.
-- The server operator can read messages and the database.
-- A stolen owner password plus a stolen key gives full control.
-- A stolen database plus a stolen key file gives full control (the key hash alone does not).
+- Plain HTTP traffic can be intercepted, including cookies and file bytes.
+- The server operator can read messages while the server is running, and holds the vault master key.
+- A stolen database plus `keys/vault.json` exposes message text; a stolen database alone does not.
+- Uploaded file bodies, filenames, room names, topics, usernames, sizes, and timestamps are not encrypted at rest.
+- A stolen owner password plus a stolen supreme key gives full control.
+- A stolen supreme key file alone does nothing without an owner session.
 - Phone numbers are self-asserted and unverified.
-- There is no account recovery, no 2FA, and no audit log beyond the HTTP access log.
+- There is no account recovery, no 2FA, and no human-readable audit log beyond HTTP access and rotation logs.
 
 ### 18.3 Recommended deployment
 
@@ -923,32 +940,25 @@ python3 tests/smoke_test.py
 Expected final line:
 
 ```text
-RESULT  passed=48 failed=0  port=41234
+RESULT  passed=79 failed=0  port=41234
 ```
 
-Checks include:
+The suite covers exactly 79 named checks:
 
-1. `/api/meta` and version 1.0.0.
-2. Fresh instance requires setup.
-3. `/keys/supreme.key` is not served by HTTP.
-4. Wrong setup code is rejected.
-5. Owner setup succeeds and returns the key once.
-6. Setup is disabled afterwards.
-7. Registration, duplicate-name rejection, wrong-password rejection.
-8. Public lobby join for two accounts.
-9. SSE `hello` and real-time message delivery.
-10. Five message latency samples; POST/SSE medians must stay under 500 ms and the worst SSE delivery under 2000 ms.
-11. Private room creation: six-digit number and eight-character password.
-12. Non-member cannot read the room; wrong password rejected; correct pair accepted.
-13. Supreme key activates only for the owner.
-14. Supreme owner bypasses a locked room without its password.
-15. Mute blocks sending; unmute restores it.
-16. Kick removes and bans; re-entry is rejected by id and by number.
-17. The owner is immune to kick and mute.
-18. Unban restores access.
-19. Logout does not destroy room membership; login again still sees the room.
+- meta/version, fresh-instance setup requirement, setup-code rejection, owner creation, key-once response, setup lockout, and `/keys/` not being web-served;
+- registration, duplicate username, optional phone alias, wrong password, login, logout, session handling;
+- public lobby, private room number + password generation, non-member rejection, wrong password rejection, correct join, membership persistence;
+- SSE hello, real-time delivery, message round-trip, two latency checks, history window;
+- supreme import, hash-only storage, 8-hour activation, keyless owner denial, locked-room bypass, owner immunity;
+- kick, ban, re-entry denial, unban, mute, blocked send, unmute;
+- `/api/security` cipher metadata, non-owner rotation denial, supreme rotation, generation increase, rotation SSE, ciphertext inspection, key-id presence, decrypt-after-rotation, external file-read-triggered rotation;
+- streamed binary upload, exact size, SHA-256, encrypted file message row, membership-protected download, `206` Range response with correct `Content-Range`;
+- toolbox ping, server stats, loopback/private port check, QR SVG, streamed speed test;
+- room search, empty search, context jump (`around`), unread counter, mark-read clearing, topic permission denial, owner topic update, topic SSE broadcast, topic in room list.
 
-The test prints PASS/FAIL for every check and exits with code 0 only if all pass. On failure it keeps the temporary directory and prints its path plus the server log tail.
+If a check fails, the script prints the failing check name, keeps the temporary directory, and prints the server log tail. The count 79 is asserted; adding or removing a check changes the expected total and the suite reports a mismatch.
+
+On a normal desktop, POST and SSE medians are a few milliseconds. A failure of the latency check on a very slow phone or emulator should be re-run on a desktop before treating it as a server defect.
 
 Additional static checks:
 
@@ -962,6 +972,240 @@ If `node` is not installed, skip the second command; it only checks browser Java
 If a latency check fails on a very slow phone or emulator, first run the test on a desktop. A failure on desktop indicates a real server or network problem; a failure only inside iSH or Termux usually reflects CPU scheduling, not chat correctness.
 
 Never run the smoke test against your production data directory; it always creates its own temporary data by design.
+
+---
+
+## 23. Files and large transfers
+
+### 23.1 Sending a file
+
+1. Open a room you have joined.
+2. Click the paperclip button next to the composer, or drag one or more files onto the message area. A drop overlay appears while dragging.
+3. Each file enters the upload tray and is uploaded one at a time; the queue shows per-file progress, transferred bytes, total bytes, and percentage.
+4. When the upload finishes, a file message appears in the room for everyone: filename, human-readable size, MIME type, SHA-256, and a download control. The uploader sees the same card.
+5. A file message can share the room with normal text. Uploading a file does not require a text caption.
+
+Files are sent to the server, not directly to the other browser. Both peers need to reach the same IP:port.
+
+### 23.2 Size, speed, and memory
+
+- IPNexus imposes **no application-level maximum file size**.
+- The server refuses an upload only when accepting it would leave less than **64 MiB** free on the upload volume. The response is `507` with code `disk_full`.
+- The request is read in 1 MiB chunks and written to a hidden temporary file. Memory use is effectively constant regardless of file size.
+- There is no throttle, token bucket, compression, or acceleration. The complete file takes as long as the slower of the client uplink, server link, server disk, and client downlink.
+- A typical LAN at 1 Gbit/s moves roughly 100–120 MB/s; Wi-Fi results depend heavily on signal and channel. The toolbox bandwidth test measures the same path with no disk write.
+
+### 23.3 Integrity and resume
+
+The server computes SHA-256 while streaming. The digest is stored in the database and shown on the file card. To verify a download outside the browser:
+
+```sh
+sha256sum downloaded-file.bin
+```
+
+```bat
+certutil -hashfile downloaded-file.bin SHA256
+```
+
+`GET /api/files/<id>` supports HTTP Range. A browser may resume a partial download, and tools such as `curl -C -` work:
+
+```sh
+curl -C - -b cookie.txt -o partial.bin http://192.168.1.20:8765/api/files/42
+```
+
+A range response is `206` with `Content-Range: bytes start-end/total` and `Accept-Ranges: bytes`.
+
+### 23.4 Permissions and retention
+
+- Only authenticated members of the room may upload or download. Leaving or being kicked removes access.
+- A file message is visible only in its room's history.
+- Files are stored under random names in `data/uploads/`. Renaming a message's display name in the database is not supported through the UI.
+- There is no in-app delete-file feature. To remove bytes administratively, stop the server, remove the file from `data/uploads/`, and remove or edit the corresponding `files` and `messages` rows. Back up first.
+- Uploaded bytes are **not encrypted at rest** by IPNexus. Message text and filenames are metadata; the bytes are the original file. Use disk encryption if required.
+
+### 23.5 Common file problems
+
+| Symptom | Cause | Action |
+| --- | --- | --- |
+| Upload button does nothing | No room selected or you left the room | Open a joined room first |
+| `507` disk full | Less than 64 MiB free | Free disk space on the server |
+| Upload stops at 100% then errors | Database write or disk sync failed | Check `data/` permissions and server log |
+| Download says 403 | Account is not a member | Rejoin the room if allowed |
+| File card exists, bytes missing (`410`) | `data/uploads/` was deleted or not restored | Restore from backup |
+| Very slow transfer | Wi-Fi, VPN, disk, or a proxy | Test with the toolbox; try a cable |
+
+---
+
+## 24. Search, unread state, topics, preferences, and export
+
+### 24.1 Searching room history
+
+1. Open the room.
+2. Press `Ctrl+K` / `Cmd+K`, or click the magnifier.
+3. Type at least one character. Press Enter or click Search.
+4. Results show author, timestamp, a highlighted snippet, and attachment names. The footer reports the number of hits and how many messages were scanned.
+5. Click a result. The client requests 51 messages older and 50 newer than the hit, renders them, scrolls the hit into view, and flashes it briefly.
+
+Search is performed on the server and scans the newest **4,000 messages** in that room. It decrypts message text in memory to match. It does not search other rooms, uploaded file contents, or messages older than the 4,000-message window. The default result limit is 50; the API accepts up to 100.
+
+### 24.2 Unread markers
+
+- A numeric badge appears next to a joined room when messages newer than your read marker exist.
+- The browser tab title is prefixed with the total, for example `(3) IPNexus`.
+- A room is marked read when you open it and when messages arrive while the tab is visible. The write is debounced to avoid a request per message.
+- Messages that arrive while the tab is hidden remain unread until you return.
+- Markers are per account and stored in SQLite, so they survive logout and different browsers.
+
+### 24.3 Room announcement/topic
+
+The room creator and the activated supreme administrator see an edit control in the room information panel. Enter up to 200 characters. Control characters and line breaks are stripped by the server. The topic appears under the room title for every member and updates live through SSE. Other members receive `403` if they try to change it.
+
+### 24.4 Preferences
+
+Open Preferences from the sidebar. The settings are stored in `localStorage` under `ipn_prefs_v1` and never sent to the server:
+
+- **Sound** (default on): a short synthesized ping for incoming messages. Browsers require a user gesture before audio; the context unlocks on the first pointer interaction.
+- **Browser notifications** (default off): enabling requests permission. Notifications are shown only when the page is hidden or unfocused.
+- **Compact mode** (default off): tighter message spacing and smaller avatars.
+- **Auto-scroll** (default on): when off, new messages do not pull the view down.
+
+The reset button restores these four defaults. Clearing site data also resets them.
+
+### 24.5 Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl/Cmd+K` | Search |
+| `Ctrl/Cmd+Alt+N` | Create room |
+| `Ctrl/Cmd+Alt+J` | Focus join form |
+| `Ctrl/Cmd+B` | Toolbox |
+| `/` | Focus composer when not typing |
+| `Alt+↑` / `Alt+↓` | Previous/next joined room |
+| `Enter` / `Shift+Enter` | Send / newline |
+| `Esc` | Close dialog |
+
+`Ctrl/Cmd+B` is intercepted only when the focus is not inside a text field where a browser shortcut should win.
+
+### 24.6 Exporting chat
+
+The room information panel has **Export chat**. It fetches the default history window (up to 200 recent messages) and downloads a UTF-8 `.txt` file named `IPNexus-chat-<room-number>.txt`. The file includes room name, server origin, export time, message count, timestamps, display names, owner markers, message text, and attachment name/size/SHA-256.
+
+This is a convenience export of the current window, not a full database archive. For a complete archive, back up the database and vault as described in chapter 17.
+
+### 24.7 Copy invitation
+
+The room information panel also has a copy-invite action. It copies a short invitation containing the server origin, room number, and room name. It does **not** copy the password automatically; send the password through a separate channel.
+
+---
+
+## 25. Integrated network toolbox
+
+Open with `Ctrl/Cmd+B` or the toolbox button. Every tool runs locally in the browser or against the IPNexus server; no third-party service is contacted.
+
+### 25.1 Link telemetry
+
+The client samples `GET /api/tool/ping` several times and draws a bar chart. It reports average, minimum, and maximum round-trip time plus a qualitative label. It also displays:
+
+- current page origin, client IP as seen by the server, server port, HTTP/TLS mode;
+- online SSE sessions, server uptime, encryption generation;
+- LAN addresses discovered by the server.
+
+This is HTTP round-trip time, not ICMP ping. A reverse proxy adds its own latency.
+
+### 25.2 IP:port connectivity check
+
+Enter a host and TCP port. The server resolves the host and verifies that **every** resolved address is private (RFC1918), loopback, or link-local. Public, multicast, and unspecified addresses are refused. Connections use a short timeout. Limit: 24 probes per minute per account.
+
+Use it to test whether this server's own port is reachable from the server host, or whether another LAN device exposes a service. It cannot scan the internet by design.
+
+### 25.3 Bandwidth test
+
+Choose 4, 16, or 64 MiB.
+
+- **Upload test** streams random data to the server; the server reads and discards it. It does not write a file or create a chat message. Limit: 12 uploads per minute per account, maximum 64 MiB per request.
+- **Download test** streams random data from the server to the browser. Limit: 20 downloads per minute per account, maximum 64 MiB per request.
+
+The result is the measured bytes divided by elapsed time. Browser scheduling, Wi-Fi, and a slow disk on the client can affect it. For a fair comparison, run it twice and use the second result.
+
+### 25.4 Access QR
+
+The QR contains the selected LAN URL. It is generated with a pure-Python encoder and served as SVG by `/api/tool/qr`. The encoder supports payloads up to roughly 230 bytes; a normal `http://192.168.x.x:8765` URL is far below that. The URL selector is populated from `/api/meta` `lan_urls`; the copy and open actions use the selected entry.
+
+If a phone cannot scan the QR, type the URL manually. Some camera apps refuse a plain HTTP URL; Safari accepts it after confirmation.
+
+### 25.5 Encoding and hashing
+
+The panel performs Base64 encode/decode, percent-encoding/decoding, and SHA-256 entirely in browser JavaScript. Input is never sent to the server. The SHA-256 implementation is pure JavaScript and matches standard test vectors. Use it to compare a pasted file digest, not to hash multi-gigabyte files in the browser.
+
+### 25.6 Password generator
+
+Uses `crypto.getRandomValues`, length 8–64, optional punctuation. The value is displayed in a monospace box and can be copied. It is generated locally and is not logged.
+
+### 25.7 Server statistics
+
+`GET /api/tool/stats` returns counts of users, rooms, messages, files, online sessions, uptime, upload disk usage, database size, and security generation. Any logged-in user can see aggregate counts; no message contents, usernames, or file names are exposed.
+
+### 25.8 Quick actions
+
+Buttons jump to sending a file, LAN discovery, the key vault, preferences, and the security panel. They are shortcuts, not separate features.
+
+---
+
+## 26. Encryption at rest and key rotation
+
+### 26.1 What is encrypted
+
+For every new text message (including the empty text on a file message):
+
+1. A random 16-byte nonce is generated.
+2. HKDF-SHA256 derives an encryption key and a MAC key from the active 32-byte data key and the nonce.
+3. The UTF-8 plaintext is XORed with an HMAC-SHA256 counter-mode keystream.
+4. An HMAC-SHA256 tag covers `IPNexus-msg-v1|<key_id>|nonce|ciphertext`.
+5. SQLite stores `enc:v1:<key_id>:<nonce>:<tag>:<ciphertext>` and the key id in `messages.key_id`.
+
+Decryption verifies the tag with `hmac.compare_digest` before returning plaintext. A tampered row returns a failure marker, not corrupted text.
+
+### 26.2 The vault
+
+`keys/vault.json` contains:
+
+- a random 32-byte master key;
+- the active key id and generation;
+- each retained data key, wrapped with the master key (nonce + tag + ciphertext, base64);
+- timestamps and the last rotation reason.
+
+It is written atomically and `0600` on POSIX. The master key is stored in this file, so the vault and database must be protected together.
+
+### 26.3 Rotation triggers
+
+A new master key and data key are generated:
+
+- at startup when no vault exists;
+- every 180–420 seconds, with a fresh random interval each cycle;
+- when the file watcher sees a project file read, copied/opened (access metadata change), modified, added, or removed;
+- when the activated supreme administrator presses Rotate in the security panel.
+
+A 4-second cooldown coalesces bursts, so a single rotation covers a copy operation that touches several files. The watcher excludes `keys/`, `data/`, `.git`, `__pycache__`, dependency folders, logs, and database files. Internal reads use `read_guarded()` and re-arm the watcher baseline so the server does not rotate itself forever.
+
+On POSIX, a sentinel atime is applied to make a read visible even under `relatime`. On Windows, the watcher relies on native last-access metadata; if the volume has last-access updates disabled, reads may not be detected, while modifications, copies that change metadata, additions, and removals still are. This is a best-effort trigger, not a mandatory access-control mechanism. The scheduled rotation still runs regardless.
+
+### 26.4 Old keys and history
+
+Rotation keeps old data keys that are still referenced by at least one message. This is what allows old history to remain readable. Once no message references a key, it is discarded. A message whose key is missing renders a clear unreadable marker rather than garbage.
+
+### 26.5 What rotation does not do
+
+- It does not re-encrypt existing messages. Old rows stay encrypted with their original key id and key, as long as that key is retained.
+- It does not rotate `keys/supreme.key`. That key is an offline bearer secret for owner activation and must remain stable.
+- It does not encrypt uploaded file bytes, filenames, usernames, room names, topics, or metadata.
+- It does not protect against a host compromise while the server is running; the vault is readable by the server process.
+- It does not replace TLS. HTTP traffic is still plaintext.
+
+### 26.6 Operating the security panel
+
+The security panel displays generation, active key id, retained key count, last rotation reason, watcher count, rotation interval, and TLS status. The supreme administrator sees a manual rotate button; ordinary users can view status but cannot rotate. A rotation broadcasts a `security` SSE event and the panel updates without reloading.
+
+`data/security.log` records timestamps, generation, reason, and retained key count. It does not record message text or key bytes.
 
 ---
 

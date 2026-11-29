@@ -757,10 +757,17 @@ python3 tests/smoke_test.py
 Expected:
 
 ```text
-RESULT  passed=48 failed=0  port=<random>
+RESULT  passed=79 failed=0  port=<random>
 ```
 
-The test checks setup, accounts, lobby, SSE delivery, message latency, private room credentials, supreme activation, password bypass, mute, kick, ban, unban, owner immunity, and membership persistence. It exits 0 only when all 48 checks pass.
+The test checks setup, accounts, lobby, SSE delivery, message latency, private room credentials, supreme activation, password bypass, mute, kick, ban, unban, owner immunity, membership persistence, message encryption and rotation, external file-read rotation, streamed file upload/Range download, toolbox endpoints, search, unread markers, and room topics. It exits 0 only when all 79 checks pass, and it asserts the count.
+
+The same browser client runs on Windows, Linux, macOS, Android (Chrome/Termux-hosted server), and iOS Safari. Feature parity notes:
+
+- File upload and download use `fetch`/XHR and streaming; mobile browsers may show their own progress UI. Very large files are limited by device storage and battery, not by IPNexus.
+- Browser notifications require permission and are unavailable in some embedded browsers. The in-app unread badge and sound still work.
+- Clipboard copy and the Web Share sheet depend on HTTPS or localhost on some browsers; if copy is blocked, select the text manually.
+- The speed test caps each request at 64 MiB and is intended for a quick measurement, not a formal throughput certification.
 
 Basic runtime probe for any host:
 
