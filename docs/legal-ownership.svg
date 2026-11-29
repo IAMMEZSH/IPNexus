@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="640" viewBox="0 0 1600 640" role="img" aria-labelledby="title desc">
+  <title id="title">Ownership and legal notice / 所有权与法律声明</title>
+  <desc id="desc">Copyright 2026 TENSAINT-73-936. All rights reserved. Laws of the United States, United Kingdom, China and relevant United Nations instruments.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#070d18"/>
+      <stop offset="1" stop-color="#111c30"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f5c76a"/>
+      <stop offset="1" stop-color="#c9963c"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#22324d" stroke-width="1" opacity="0.35"/>
+    </pattern>
+  </defs>
+  <rect width="1600" height="640" fill="url(#bg)"/>
+  <rect width="1600" height="640" fill="url(#grid)"/>
+  <circle cx="1450" cy="70" r="190" fill="#1a2c49" opacity="0.45"/>
+  <circle cx="120" cy="610" r="160" fill="#142238" opacity="0.55"/>
+  <rect x="28" y="28" width="1544" height="584" rx="18" fill="none" stroke="#2b3d5c" stroke-width="2"/>
+  <rect x="28" y="28" width="8" height="584" rx="4" fill="url(#gold)"/>
+
+  <text x="82" y="94" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#f5c76a">OWNERSHIP · COPYRIGHT · ANTI-PIRACY</text>
+  <text x="80" y="160" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="44" font-weight="800" fill="#ffffff">所有权与法律声明</text>
+  <text x="80" y="210" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="28" font-weight="700" fill="#dbe7f7">OWNERSHIP &amp; LEGAL NOTICE</text>
+
+  <text x="80" y="270" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="23" font-weight="700" fill="#ffffff">Copyright © 2026 TENSAINT-73-936. All rights reserved.</text>
+  <text x="80" y="303" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="21" fill="#f5c76a">版权所有 © 2026 TENSAINT-73-936，保留一切权利。</text>
+
+  <rect x="80" y="332" width="1440" height="86" rx="10" fill="#0c1626" stroke="#2b3d5c"/>
+  <text x="100" y="362" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#9fb4d1">EIGHT ORIGINAL PROJECTS / 八个原创项目</text>
+  <text x="100" y="392" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="18" fill="#eaf2ff">TenSaint73OS · IPNexus · CodeForge-AI · aether-os · wanjuan-ge · global-reading-room · geo-position-workstation · BATCAVE-OS</text>
+
+  <rect x="80" y="438" width="700" height="138" rx="10" fill="#0c1626" stroke="#2b3d5c"/>
+  <text x="100" y="468" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#f5c76a">UNITED STATES / 美国</text>
+  <text x="100" y="496" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="15" fill="#c9d8ec">Copyright Act, 17 U.S.C. §§ 101, 106, 501, 512, 1201</text>
+  <text x="100" y="520" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="15" fill="#c9d8ec">Lanham Act, 15 U.S.C. § 1125 (names/logos)</text>
+  <text x="100" y="544" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="15" fill="#c9d8ec">Criminal copyright, 18 U.S.C. § 2319 (where applicable)</text>
+
+  <rect x="820" y="438" width="700" height="138" rx="10" fill="#0c1626" stroke="#2b3d5c"/>
+  <text x="840" y="468" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="17" font-weight="700" fill="#f5c76a">UNITED KINGDOM / 英国</text>
+  <text x="840" y="496" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="15" fill="#c9d8ec">Copyright, Designs and Patents Act 1988 (CDPA 1988)</text>
+  <text x="840" y="520" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="15" fill="#c9d8ec">ss. 16–21 (restricted acts), s. 296ZA (circumvention)</text>
+  <text x="840" y="544" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="15" fill="#c9d8ec">Trade Marks Act 1994</text>
+
+  <rect x="80" y="590" width="700" height="0" rx="10" fill="none"/>
+  <text x="80" y="606" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="15" fill="#9fb4d1">CHINA / 中国：《著作权法》《计算机软件保护条例》《反不正当竞争法》《民法典》</text>
+  <text x="820" y="606" font-family="Segoe UI, Arial, 'Microsoft YaHei', sans-serif" font-size="15" fill="#9fb4d1">UN / 联合国：UDHR Art. 27(2) · ICESCR Art. 15(1)(c) · Berne Convention · WIPO</text>
+</svg>
