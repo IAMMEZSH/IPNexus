@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IPNexus optional public tunnel.
+IPNexus optional public tunnel (supreme administrator only).
 
-Starts a Cloudflare quick tunnel (cloudflared) for the local IPNexus server.
-The tunnel is never started automatically: IPNexus stays LAN-only until you
-run this script yourself. While cloudflared is running, a random
-https://<name>.trycloudflare.com address is written to data/tunnel.json and
-shown in the web interface. When the tunnel stops, the address disappears.
+The tunnel is never started automatically and there is no direct command-line
+start. Only the IPNexus server may open it, and only after both conditions are
+true in the same session:
 
-Usage:
-    python tunnel.py                     start a tunnel for http://127.0.0.1:8765
-    python tunnel.py --port 8765         choose the local port
-    python tunnel.py --cloudflared PATH  choose the cloudflared binary
-    python tunnel.py --status            show whether a tunnel is active
-    python tunnel.py --stop              stop the tunnel started by this script
+  1. the account is the owner account, and
+  2. the owner has imported keys/supreme.key and supreme powers are active.
 
-The script only uses the Python standard library. cloudflared itself is an
-external binary; install it from
+The server exposes POST /api/tunnel/start and POST /api/tunnel/stop; both
+re-check the session on every call. The web interface shows the controls only
+inside the supreme panel. When the supreme session is locked, logged out,
+expires, or the server stops, the tunnel is closed automatically.
+
+The CLI is limited to diagnostics and local emergency shutdown:
+
+    python tunnel.py --status
+    python tunnel.py --stop
+
+Starting cloudflared directly is disabled. cloudflared is an external binary:
 https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
-and put it on PATH, or pass --cloudflared.
-
-Keep this window open while the tunnel is in use. Press Ctrl+C to stop.
 """
 
 import argparse
@@ -40,6 +40,24 @@ DEFAULT_PORT = 8765
 URL_RE = re.compile(r"https://[a-zA-Z0-9][a-zA-Z0-9.-]*\.trycloudflare\.com")
 HEARTBEAT_SECONDS = 5
 STALE_SECONDS = 30
+START_TIMEOUT_SECONDS = 30
+
+
+class TunnelError(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+_lock = threading.Lock()
+_managed = {
+    "proc": None,
+    "url": None,
+    "started_by": None,
+    "data_dir": None,
+    "tail": [],
+}
 
 
 def data_dir(argv_data_dir=None):
@@ -50,14 +68,21 @@ def state_path(argv_data_dir=None):
     return os.path.join(data_dir(argv_data_dir), "tunnel.json")
 
 
-def read_state(argv_data_dir=None):
+def read_any_state(argv_data_dir=None):
+    """Return the state file even if its heartbeat is stale."""
     path = state_path(argv_data_dir)
     try:
         with open(path, "r", encoding="utf-8") as fh:
             raw = json.load(fh)
     except (OSError, ValueError):
         return None
-    if not isinstance(raw, dict):
+    return raw if isinstance(raw, dict) else None
+
+
+def read_state(argv_data_dir=None):
+    """Return a fresh, URL-valid tunnel state, otherwise None."""
+    raw = read_any_state(argv_data_dir)
+    if not raw:
         return None
     url = str(raw.get("url") or "")
     if not URL_RE.fullmatch(url):
@@ -82,9 +107,17 @@ def write_state(state, argv_data_dir=None):
     os.replace(tmp, path)
 
 
-def remove_state(argv_data_dir=None):
+def remove_state(argv_data_dir=None, only_pid=None):
+    path = state_path(argv_data_dir)
+    if only_pid is not None:
+        raw = read_any_state(argv_data_dir)
+        try:
+            if raw and int(raw.get("pid") or 0) != int(only_pid):
+                return
+        except (TypeError, ValueError):
+            return
     try:
-        os.remove(state_path(argv_data_dir))
+        os.remove(path)
     except OSError:
         pass
 
@@ -109,30 +142,269 @@ def find_cloudflared(explicit=None):
     return None
 
 
-def print_install_help():
-    print("cloudflared was not found.")
-    print("Download it from:")
-    print("  https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/")
-    print("")
-    print("Windows:  winget install --id Cloudflare.cloudflared")
-    print("macOS:    brew install cloudflared")
-    print("Linux:    follow the .deb/.rpm or binary instructions on the page above")
-    print("Termux:   pkg install cloudflared   (if your mirror provides it)")
-    print("Or pass an explicit path: python tunnel.py --cloudflared /path/to/cloudflared")
+def install_hint():
+    return (
+        "cloudflared is not installed on the server host. Install it first "
+        "(Windows: winget install --id Cloudflare.cloudflared; macOS: brew install cloudflared; "
+        "Linux/Termux: use your package manager or the official binary)."
+    )
 
 
-def stop_process(pid):
-    if not pid:
+def _is_pid_alive(pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            out = subprocess.run(
+                ["tasklist", "/FI", "PID eq {}".format(pid), "/FO", "CSV", "/NH"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+            ).stdout.decode("utf-8", "replace").lower()
+            return "cloudflared" in out
+        except Exception:
+            return False
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:
+        with open("/proc/{}/cmdline".format(pid), "rb") as fh:
+            return b"cloudflared" in fh.read().lower()
+    except OSError:
+        pass
+    try:
+        out = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "comm="],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        ).stdout.decode("utf-8", "replace").lower()
+        return "cloudflared" in out
+    except Exception:
+        return False
+
+
+def _kill_pid(pid):
+    if not _is_pid_alive(pid):
         return False
     try:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+            )
         else:
             os.kill(int(pid), signal.SIGTERM)
         return True
     except Exception:
         return False
+
+
+def _terminate_process(proc):
+    if proc is None:
+        return
+    try:
+        if proc.poll() is None:
+            proc.terminate()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=6)
+        return
+    except Exception:
+        pass
+    try:
+        proc.kill()
+    except Exception:
+        pass
+
+
+def _monitor(proc, ddir, started_by, ready):
+    started_at = int(time.time())
+    done = threading.Event()
+
+    def heartbeat():
+        while not done.wait(HEARTBEAT_SECONDS):
+            if proc.poll() is not None:
+                return
+            with _lock:
+                url = _managed.get("url")
+            if not url:
+                continue
+            try:
+                write_state(
+                    {
+                        "url": url,
+                        "pid": proc.pid,
+                        "started_at": started_at,
+                        "updated_at": time.time(),
+                        "started_by": started_by,
+                        "managed_by": "server",
+                    },
+                    ddir,
+                )
+            except OSError:
+                pass
+
+    beat = threading.Thread(target=heartbeat, daemon=True)
+    beat.start()
+
+    try:
+        for line in proc.stdout:
+            with _lock:
+                current = _managed.get("url")
+                if line:
+                    _managed.setdefault("tail", []).append(line.strip()[:300])
+                    _managed["tail"] = _managed["tail"][-6:]
+            if current:
+                continue
+            match = URL_RE.search(line or "")
+            if not match:
+                continue
+            url = match.group(0)
+            with _lock:
+                _managed["url"] = url
+            try:
+                write_state(
+                    {
+                        "url": url,
+                        "pid": proc.pid,
+                        "started_at": started_at,
+                        "updated_at": time.time(),
+                        "started_by": started_by,
+                        "managed_by": "server",
+                    },
+                    ddir,
+                )
+            except OSError:
+                pass
+            ready.set()
+    finally:
+        ready.set()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            pass
+        done.set()
+        beat.join(timeout=2)
+        remove_state(ddir, only_pid=proc.pid)
+        with _lock:
+            if _managed.get("proc") is proc:
+                _managed.update(
+                    {"proc": None, "url": None, "started_by": None, "data_dir": None, "tail": []}
+                )
+
+
+def start_managed(port, argv_data_dir=None, started_by="supreme"):
+    """Open the tunnel. Call only after a supreme authorization check."""
+    ddir = data_dir(argv_data_dir)
+    with _lock:
+        proc = _managed.get("proc")
+        if proc is not None and proc.poll() is None:
+            if _managed.get("url"):
+                return {"url": _managed["url"], "pid": proc.pid}
+            raise TunnelError("starting", "The tunnel is already starting.")
+        active = read_state(ddir)
+        if active:
+            raise TunnelError(
+                "active",
+                "A tunnel is already active. Stop it before starting a new one.",
+            )
+        exe = find_cloudflared()
+        if not exe:
+            raise TunnelError("cloudflared_missing", install_hint())
+        local = "http://127.0.0.1:{}".format(int(port))
+        try:
+            new_proc = subprocess.Popen(
+                [exe, "tunnel", "--url", local, "--no-autoupdate"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+            )
+        except OSError as exc:
+            raise TunnelError("spawn_failed", "Failed to start cloudflared: {}".format(exc))
+        _managed.update(
+            {
+                "proc": new_proc,
+                "url": None,
+                "started_by": started_by,
+                "data_dir": ddir,
+                "tail": [],
+            }
+        )
+
+    ready = threading.Event()
+    threading.Thread(
+        target=_monitor,
+        args=(new_proc, ddir, started_by, ready),
+        daemon=True,
+    ).start()
+
+    if not ready.wait(START_TIMEOUT_SECONDS):
+        _terminate_process(new_proc)
+        raise TunnelError(
+            "timeout",
+            "cloudflared did not publish a public address within {} seconds. "
+            "Check the server host's network access to Cloudflare.".format(START_TIMEOUT_SECONDS),
+        )
+
+    with _lock:
+        url = _managed.get("url")
+    if not url:
+        with _lock:
+            tail = list(_managed.get("tail") or [])
+        detail = tail[-1] if tail else "no output"
+        raise TunnelError(
+            "failed",
+            "cloudflared exited before assigning a public address. Last output: " + detail,
+        )
+    return {"url": url, "pid": new_proc.pid}
+
+
+def stop_managed(argv_data_dir=None):
+    """Stop the server-managed tunnel or a verified orphan cloudflared."""
+    ddir = data_dir(argv_data_dir)
+    with _lock:
+        proc = _managed.get("proc")
+    stopped = False
+    if proc is not None and proc.poll() is None:
+        _terminate_process(proc)
+        stopped = True
+    else:
+        raw = read_any_state(ddir)
+        try:
+            pid = int((raw or {}).get("pid") or 0)
+        except (TypeError, ValueError):
+            pid = 0
+        if pid and _kill_pid(pid):
+            stopped = True
+    remove_state(ddir)
+    return stopped
+
+
+def cleanup_orphan(argv_data_dir=None):
+    """Close a tunnel left behind by a crashed server process."""
+    ddir = data_dir(argv_data_dir)
+    raw = read_any_state(ddir)
+    if not raw:
+        return False
+    try:
+        pid = int(raw.get("pid") or 0)
+    except (TypeError, ValueError):
+        pid = 0
+    stopped = _kill_pid(pid) if pid else False
+    remove_state(ddir)
+    return stopped
 
 
 def show_status(argv_data_dir=None):
@@ -143,140 +415,38 @@ def show_status(argv_data_dir=None):
     print("Tunnel: ON")
     print("URL:    " + state["url"])
     print("PID:    " + str(state.get("pid") or "?"))
-    return 0
-
-
-def start(args):
-    existing = read_state(args.data_dir)
-    if existing:
-        print("A tunnel is already active:")
-        print("  " + existing["url"])
-        print("Stop it first with: python tunnel.py --stop")
-        return 1
-    exe = find_cloudflared(args.cloudflared)
-    if not exe:
-        print_install_help()
-        return 1
-    local = "http://127.0.0.1:" + str(args.port)
-    cmd = [exe, "tunnel", "--url", local, "--no-autoupdate"]
-    print("Starting Cloudflare quick tunnel for " + local)
-    print("Binary: " + exe)
-    print("Waiting for the random public address. Keep this window open.")
-    print("Press Ctrl+C to stop the tunnel.")
-    print("")
-    try:
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-        )
-    except OSError as exc:
-        print("Failed to start cloudflared: " + str(exc))
-        return 1
-
-    state_lock = threading.Lock()
-    found = {"url": None}
-    started_at = int(time.time())
-
-    def heartbeat():
-        while proc.poll() is None:
-            with state_lock:
-                url = found["url"]
-            if url:
-                try:
-                    write_state({
-                        "url": url,
-                        "pid": proc.pid,
-                        "started_at": started_at,
-                        "updated_at": time.time(),
-                    }, args.data_dir)
-                except OSError:
-                    pass
-            time.sleep(HEARTBEAT_SECONDS)
-
-    beat = threading.Thread(target=heartbeat, daemon=True)
-    beat.start()
-
-    def on_signal(_signum, _frame):
-        try:
-            proc.terminate()
-        except Exception:
-            pass
-
-    try:
-        signal.signal(signal.SIGINT, on_signal)
-        signal.signal(signal.SIGTERM, on_signal)
-    except (ValueError, OSError):
-        pass
-
-    try:
-        for line in proc.stdout:
-            line = line.rstrip("\n")
-            if not found["url"]:
-                match = URL_RE.search(line)
-                if match:
-                    found["url"] = match.group(0)
-                    with state_lock:
-                        write_state({
-                            "url": found["url"],
-                            "pid": proc.pid,
-                            "started_at": started_at,
-                            "updated_at": time.time(),
-                        }, args.data_dir)
-                    print("")
-                    print("=" * 66)
-                    print(" PUBLIC TUNNEL ACTIVE")
-                    print(" " + found["url"])
-                    print("=" * 66)
-                    print(" Anyone with this random address can open the login page.")
-                    print(" Supreme powers still require the imported key file.")
-                    print(" This address disappears when you stop this script.")
-                    print("")
-                    continue
-            if line:
-                print(line)
-    finally:
-        try:
-            proc.terminate()
-        except Exception:
-            pass
-        try:
-            proc.wait(timeout=8)
-        except Exception:
-            try:
-                proc.kill()
-            except Exception:
-                pass
-        remove_state(args.data_dir)
-        print("")
-        print("Tunnel closed. IPNexus is LAN-only again.")
+    if state.get("started_by"):
+        print("BY:     " + str(state["started_by"]))
     return 0
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Optional Cloudflare quick tunnel for IPNexus")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="local IPNexus port")
-    parser.add_argument("--cloudflared", default=None, help="path to the cloudflared binary")
+    parser = argparse.ArgumentParser(
+        description="IPNexus tunnel diagnostics (start is restricted to the supreme administrator in the web UI)"
+    )
     parser.add_argument("--data-dir", default=None, help="IPNexus data directory")
     parser.add_argument("--status", action="store_true", help="show tunnel status")
-    parser.add_argument("--stop", action="store_true", help="stop the active tunnel")
+    parser.add_argument("--stop", action="store_true", help="emergency local stop")
     args = parser.parse_args()
     if args.status:
         return show_status(args.data_dir)
     if args.stop:
-        state = read_state(args.data_dir)
-        if not state:
+        if not read_any_state(args.data_dir):
             print("No active tunnel.")
             return 1
-        stop_process(state.get("pid"))
-        remove_state(args.data_dir)
-        print("Tunnel stopped.")
+        stop_managed(args.data_dir)
+        print("Tunnel stopped. IPNexus is LAN-only again.")
         return 0
-    return start(args)
+    print("Direct tunnel start is disabled.")
+    print("")
+    print("Only the supreme administrator can open the public tunnel:")
+    print("  1. Sign in to IPNexus with the owner account.")
+    print("  2. Import keys/supreme.key in the Supreme panel.")
+    print("  3. Use 'Open public tunnel' in that panel.")
+    print("")
+    print("Diagnostics: python tunnel.py --status")
+    print("Emergency:   python tunnel.py --stop")
+    return 2
 
 
 if __name__ == "__main__":

@@ -718,28 +718,28 @@ For a private room, give them:
 
 Both are required. Never give them `keys/supreme.key` or your owner password.
 
-For access across networks without port forwarding, you can start the optional quick tunnel described in section 11 and share the random `https://*.trycloudflare.com` address while it is running.
+For access across networks without port forwarding, the supreme administrator can open the optional quick tunnel described in section 11 and share the random `https://*.trycloudflare.com` address while it is running.
 
 ---
 
 ## 11. Optional public tunnel per platform
 
-The tunnel is never started automatically. Run it only when you need access from another network, and stop it when you are done. The address is random and changes on every start.
+The tunnel is never started automatically, and **only the supreme administrator can open it**. Install `cloudflared` on the server host, then sign in with the owner account, import `keys/supreme.key`, and press **Open public tunnel** in the Supreme panel. Every other account receives `403`; there is no CLI start. The address is random and changes on every start.
+
+Common rules:
+
+- start and stop from the Supreme panel, never from a normal account;
+- closing the tunnel, locking supreme powers, logging out, session expiry, or stopping the server closes the tunnel;
+- `python tunnel.py --status` and `python tunnel.py --stop` are diagnostics/emergency-only and cannot open a tunnel.
 
 ### 11.1 Windows
 
 ```bat
 winget install --id Cloudflare.cloudflared
-python tunnel.py
+python tunnel.py --status
 ```
 
-or double-click `tunnel-windows.bat`.
-
-If `cloudflared` is not on `PATH`, pass the binary explicitly:
-
-```bat
-python tunnel.py --cloudflared "C:\path\to\cloudflared.exe"
-```
+Alternatively copy `cloudflared.exe` into the project `tools\` directory, or set the `CLOUDFLARED` environment variable to its full path. Then use the Supreme panel in the browser.
 
 ### 11.2 Linux
 
@@ -747,39 +747,41 @@ python tunnel.py --cloudflared "C:\path\to\cloudflared.exe"
 # Example: static binary
 sudo curl -L -o /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
 sudo chmod +x /usr/local/bin/cloudflared
-python3 tunnel.py
+python3 tunnel.py --status
 ```
 
-Use your distribution package if it provides one. Stop with `Ctrl+C` or `python3 tunnel.py --stop`.
+Use your distribution package if it provides one. Open/close the tunnel only in the Supreme panel; the optional local emergency stop is `python3 tunnel.py --stop`.
 
 ### 11.3 macOS
 
 ```sh
 brew install cloudflared
-python3 tunnel.py
+python3 tunnel.py --status
 ```
+
+Start and stop the tunnel in the Supreme panel.
 
 ### 11.4 Android / Termux
 
 ```sh
 pkg install cloudflared
-python tunnel.py
+python tunnel.py --status
 ```
 
-If your Termux mirror does not provide `cloudflared`, run the tunnel on a computer and use Termux as a client on the same LAN. Keep Termux awake with `termux-wake-lock` while the tunnel or server runs.
+If your Termux mirror does not provide `cloudflared`, run the tunnel on a computer and use Termux as a client on the same LAN. Keep Termux awake with `termux-wake-lock` while the server runs.
 
 ### 11.5 iOS / iSH
 
-Cloudflare does not provide a supported `cloudflared` binary for iSH. Run the tunnel on a Windows/Linux/macOS computer; the iPhone connects to the public URL in Safari. The iSH server itself remains LAN-only unless you use another tunnel that you install yourself.
+Cloudflare does not provide a supported `cloudflared` binary for iSH. Run IPNexus and the tunnel on a Windows/Linux/macOS computer; the iPhone connects to the public URL in Safari. The iSH server itself remains LAN-only unless you use another tunnel that you install yourself.
 
 ### 11.6 Verify and stop
 
 ```sh
 python tunnel.py --status    # Tunnel: ON / OFF
-python tunnel.py --stop
+python tunnel.py --stop      # local emergency stop only
 ```
 
-While the tunnel is active, `http://127.0.0.1:8765/api/meta` contains a `tunnel` object with `active: true` and the URL. The web interface shows the same address in a banner with a copy button. When the tunnel stops, the banner disappears within one polling interval (20 seconds), and a manual refresh hides it immediately.
+While the tunnel is active, `http://127.0.0.1:8765/api/meta` contains a `tunnel` object with `active: true` and the URL. The Supreme panel and the main banner show the same address. When the tunnel stops, the banner disappears within one polling interval (20 seconds), and a manual refresh hides it immediately.
 
 ---
 

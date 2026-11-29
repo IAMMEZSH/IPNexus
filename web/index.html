@@ -335,6 +335,19 @@
         <h4>当前房间 · 禁言名单</h4>
         <div id="moderation-mutes" class="mod-list"></div>
       </div>
+      <div class="tunnel-control">
+        <div class="tunnel-control-head">
+          <h4>公网隧道</h4>
+          <span id="tunnel-control-status" class="tunnel-state">未开启</span>
+        </div>
+        <p class="tunnel-control-help">只有最高管理员本人（最高管理员账号 + 已导入密钥）可以开启。其他任何账号都看不到入口，接口也会一律拒绝。</p>
+        <div class="tunnel-control-actions">
+          <button type="button" id="btn-tunnel-start" class="btn-primary">开启公网隧道</button>
+          <button type="button" id="btn-tunnel-stop" class="btn-ghost">关闭公网隧道</button>
+          <a id="tunnel-open-link" class="tunnel-open-link" target="_blank" rel="noopener">打开公网地址</a>
+        </div>
+        <div id="tunnel-control-feedback" class="tunnel-control-feedback" role="status"></div>
+      </div>
     </div>
   </div>
 </dialog>

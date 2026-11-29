@@ -37,7 +37,7 @@ IPNexus is a small self-hosted chat server. It is designed for a trusted private
 - The server host is trusted. Anyone with file-level access to the host owns the installation.
 - The supreme key is a bearer secret. Possession is authority, subject to logging in as the owner.
 - The vault master key is stored on the same host; at-rest encryption protects a stolen database that does not include the vault, not a compromised running host.
-- The optional quick tunnel (`tunnel.py`) is a **public ingress** while it runs. Cloudflare terminates TLS and forwards requests to the loopback server. The random URL is a capability to reach the login page, not an authentication bypass: sessions, rate limits, setup code, and supreme-key checks still apply. When the tunnel is off, no ingress exists.
+- The optional quick tunnel is a **public ingress** while it runs. Cloudflare terminates TLS and forwards requests to the loopback server. It can be opened and closed only by the owner account with an active supreme session (imported key file); the API re-checks this on every call, the UI hides the controls from everyone else, and the tunnel closes automatically on lock, logout, supreme expiry, or server shutdown. The random URL is a capability to reach the login page, not an authentication bypass: sessions, rate limits, setup code, and supreme-key checks still apply. When the tunnel is off, no ingress exists.
 
 ---
 
@@ -128,6 +128,16 @@ Per-IP limits are applied to:
 
 These limits reduce casual brute force and spam. They are in-memory, per process, and are not a substitute for a reverse-proxy rate limit.
 
+### 3.9 Supreme-only public tunnel
+
+- `POST /api/tunnel/start` and `POST /api/tunnel/stop` require a valid session for the owner account **and** active supreme authority (`supreme_until > now`, granted only by importing `keys/supreme.key`). Anonymous users get `401`; normal users and room creators get `403`.
+- The web controls are rendered only inside the Supreme panel when both conditions are true. Hiding the UI is cosmetic; the server check is authoritative and runs on every call.
+- There is no command-line start. `tunnel.py` refuses to open a tunnel and only reports status or performs a local emergency stop.
+- The tunnel closes automatically when the owner locks supreme powers, logs out, loses the last active supreme session, the 8-hour activation expires (watchdog, about 10 seconds), or the server exits. The child cloudflared process is terminated, not left as an orphan.
+- State is written to `data/tunnel.json` with a 5-second heartbeat; `/api/meta` exposes the URL only while the heartbeat is fresh (30 seconds).
+- Start and stop events are recorded in `security.log` with the owner username and process id, never with cookies or passwords.
+- Boundary: this controls every path inside IPNexus. A person with full OS-level access to the host can always run `cloudflared` themselves; no application can prevent that. Host access is already equivalent to full compromise in the threat model.
+
 ---
 
 ## 4. Known limitations
@@ -147,6 +157,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 13. **Room enumeration.** A determined attacker can try numbers within rate limits; the password remains a second factor.
 14. **No message or file deletion.** Users cannot delete messages or uploaded files; SQLite/filesystem access is required for administrative removal.
 15. **No malware scanning.** Uploaded files are stored and served as-is. The browser can also be tricked into downloading an HTML/SVG file; `Content-Disposition: attachment` is used, but do not trust unknown files.
+16. **Host-level tunnel bypass.** IPNexus exposes no tunnel start to normal accounts and no CLI start at all, but anyone who fully controls the server operating system can run cloudflared independently. Protect the host account and disk.
 
 ---
 
@@ -157,7 +168,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 - [ ] Server and clients on a trusted WPA2/WPA3 network.
 - [ ] Host firewall allows TCP 8765 only from the LAN.
 - [ ] No router port forwarding.
-- [ ] Optional tunnel is off: `python tunnel.py --status` reports `Tunnel: OFF`. If you start it, treat the random address as a secret and stop it when finished.
+- [ ] Optional tunnel is off: `python tunnel.py --status` reports `Tunnel: OFF`. Only the owner with active supreme powers can open it. If you open it, treat the random address as a secret and close it when finished.
 - [ ] Owner password is unique and long.
 - [ ] `keys/supreme.key` backed up offline.
 - [ ] `keys/vault.json` backed up with the database; without it, message text is unrecoverable.
@@ -179,7 +190,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 
 For the optional quick tunnel specifically:
 
-- [ ] Start it only when needed; stop it with Ctrl+C or `python tunnel.py --stop`.
+- [ ] Start it only from the Supreme panel when needed; close it with the panel button, lock supreme powers, or `python tunnel.py --stop`.
 - [ ] Do not publish the random address; it changes on every start.
 - [ ] Remember that Cloudflare terminates TLS and can observe connection metadata.
 - [ ] Keep the owner password strong; the public login page is reachable by anyone with the address.

@@ -68,7 +68,7 @@ Public. Returns application metadata.
 
 `setup_required` is `true` only before the owner account exists. `max_file_bytes` is `null` because the application does not cap file size; the practical limit is free disk space minus the 64 MiB reserve.
 
-`tunnel` reflects the optional Cloudflare quick tunnel. `active` becomes `true` only while `tunnel.py` is running and its heartbeat in `data/tunnel.json` is fresh (45 seconds). `url` is the random `https://*.trycloudflare.com` address or `null`. The server never starts the tunnel itself; a stale or malformed file is reported as inactive.
+`tunnel` reflects the optional Cloudflare quick tunnel. `active` becomes `true` only while the server-managed tunnel is running and its heartbeat in `data/tunnel.json` is fresh (30 seconds). `url` is the random `https://*.trycloudflare.com` address or `null`. The tunnel can be started only by the owner with active supreme powers through `POST /api/tunnel/start`; there is no CLI start. A stale, malformed, or unmanaged file is reported as inactive.
 
 ### `GET /api/me`
 
@@ -214,13 +214,58 @@ The key is portable between machines but bound to the installation's stored hash
 
 ### `POST /api/supreme/lock`
 
-Owner account only. Clears the current session's supreme flag immediately.
+Owner account only. Clears the current session's supreme flag immediately and closes the public tunnel if it was open.
 
 ```json
-{"ok": true, "supreme_active": false, "supreme_until": 0}
+{"ok": true, "supreme_active": false, "supreme_until": 0, "tunnel": {"active": false, "url": null}}
 ```
 
-Supreme state is per session, not per account. Logging in elsewhere does not inherit it.
+Supreme state is per session, not per account. Logging in elsewhere does not inherit it. Owner logout also closes the tunnel.
+
+---
+
+## Public tunnel (supreme only)
+
+These endpoints are the only way to open the optional Cloudflare quick tunnel. Both require a session for the owner account **and** active supreme authority (`supreme_until > now`). Anonymous requests receive `401 auth`; normal users and room creators receive `403 not_owner`; the owner without an imported key receives `403 supreme`. The checks run on every call, independently of the UI.
+
+### `POST /api/tunnel/start`
+
+```json
+{}
+```
+
+The server launches `cloudflared tunnel --url http://127.0.0.1:<port> --no-autoupdate` and waits up to 30 seconds for the random address. It finds the binary on `PATH`, in the project directory, in `tools/`, or via `CLOUDFLARED`.
+
+Success:
+
+```json
+{
+  "ok": true,
+  "url": "https://quiet-river-1234.trycloudflare.com",
+  "tunnel": {"active": true, "url": "https://quiet-river-1234.trycloudflare.com", "started_at": 1760000000}
+}
+```
+
+Errors:
+
+- `400 cloudflared_missing` — install cloudflared on the server host.
+- `400 failed` — cloudflared exited; the message includes the last output line (for example a Cloudflare `429`).
+- `400 timeout` — no address within 30 seconds.
+- `409 active` / `409 starting` — one tunnel is already active or being started.
+
+### `POST /api/tunnel/stop`
+
+```json
+{}
+```
+
+Closes the server-managed tunnel and removes `data/tunnel.json`.
+
+```json
+{"ok": true, "stopped": true, "tunnel": {"active": false, "url": null}}
+```
+
+Automatic close: the tunnel is stopped when supreme powers are locked, when the owner logs out, when no live session with `supreme_until > now` remains (watchdog checks every 10 seconds), or when the server shuts down. `tunnel.py --stop` is a local emergency stop only; `tunnel.py` has no start mode.
 
 ---
 

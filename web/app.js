@@ -11,6 +11,8 @@
     supreme: false,
     supremeUntil: 0,
     keyPresent: true,
+    tunnelBusy: false,
+    tunnelUrl: "",
     rooms: [],
     lobbyId: null,
     room: null,
@@ -470,6 +472,7 @@
     if (!banner) return;
     const url = tunnel && tunnel.active ? String(tunnel.url || "") : "";
     const link = $("#tunnel-link");
+    if (state.meta) state.meta.tunnel = tunnel;
     banner.classList.toggle("hidden", !url);
     state.tunnelUrl = url;
     if (url) {
@@ -478,6 +481,87 @@
     } else {
       link.removeAttribute("href");
       link.textContent = "";
+    }
+    renderTunnelControls();
+  }
+
+  function renderTunnelControls() {
+    const start = $("#btn-tunnel-start");
+    if (!start) return;
+    const stop = $("#btn-tunnel-stop");
+    const status = $("#tunnel-control-status");
+    const link = $("#tunnel-open-link");
+    const feedback = $("#tunnel-control-feedback");
+    const allowed = !!(state.me && state.me.is_owner && state.supreme);
+    const tunnel = state.meta && state.meta.tunnel;
+    const url = tunnel && tunnel.active ? String(tunnel.url || "") : "";
+    start.classList.toggle("hidden", !allowed || !!url);
+    stop.classList.toggle("hidden", !allowed || !url);
+    link.classList.toggle("hidden", !allowed || !url);
+    start.disabled = !allowed || !!state.tunnelBusy;
+    stop.disabled = !allowed || !!state.tunnelBusy;
+    if (status) {
+      status.textContent = url ? "已开启" : "未开启";
+      status.classList.toggle("on", !!url);
+    }
+    if (url) {
+      link.href = url;
+      link.textContent = "打开公网地址";
+    } else {
+      link.removeAttribute("href");
+    }
+    if (feedback) {
+      if (!allowed) feedback.textContent = "仅最高权限可管理";
+      else if (url) feedback.textContent = "临时地址对拿到它的人生效；锁定、退出或超时后隧道自动关闭。";
+      else feedback.textContent = "开启后生成随机 https 地址；只有你能开启。";
+    }
+  }
+
+  async function startPublicTunnel() {
+    if (!state.me || !state.me.is_owner || !state.supreme) {
+      toast("只有最高权限可以开启公网隧道", "err", 5000);
+      return;
+    }
+    const feedback = $("#tunnel-control-feedback");
+    state.tunnelBusy = true;
+    renderTunnelControls();
+    if (feedback) feedback.textContent = "正在启动 cloudflared，等待随机公网地址…";
+    let error = "";
+    try {
+      const data = await api("/api/tunnel/start", { method: "POST", body: {} });
+      applyTunnel(data.tunnel);
+      toast("公网隧道已开启：" + (data.url || ""), "gold", 7000);
+    } catch (err) {
+      error = err.message;
+      toast(err.message, "err", 7000);
+    } finally {
+      state.tunnelBusy = false;
+      renderTunnelControls();
+      if (error && feedback) feedback.textContent = error;
+    }
+  }
+
+  async function stopPublicTunnel() {
+    if (!state.me || !state.me.is_owner || !state.supreme) {
+      toast("只有最高权限可以关闭公网隧道", "err", 5000);
+      return;
+    }
+    const feedback = $("#tunnel-control-feedback");
+    state.tunnelBusy = true;
+    renderTunnelControls();
+    if (feedback) feedback.textContent = "正在关闭公网隧道…";
+    let error = "";
+    try {
+      const data = await api("/api/tunnel/stop", { method: "POST", body: {} });
+      applyTunnel(data.tunnel);
+      toast("公网隧道已关闭，恢复仅局域网", "ok", 5000);
+    } catch (err) {
+      error = err.message;
+      toast(err.message, "err", 6000);
+    } finally {
+      state.tunnelBusy = false;
+      renderTunnelControls();
+      if (error && feedback) feedback.textContent = error;
     }
   }
 
@@ -2488,6 +2572,7 @@
     }
     $("#supreme-import-box").classList.toggle("hidden", state.supreme);
     $("#supreme-active-box").classList.toggle("hidden", !state.supreme);
+    renderTunnelControls();
     if (state.supreme) await loadModeration();
   }
 
@@ -2528,12 +2613,13 @@
 
   async function lockSupreme() {
     try {
-      await api("/api/supreme/lock", { method: "POST", body: {} });
+      const data = await api("/api/supreme/lock", { method: "POST", body: {} });
+      if (data && data.tunnel) applyTunnel(data.tunnel);
       await refreshMe();
       await loadRooms({ silent: true });
       renderMembers();
       renderSupreme();
-      toast("最高权限已锁定", "ok");
+      toast("最高权限已锁定，公网隧道已关闭", "ok");
     } catch (err) {
       toast(err.message, "err");
     }
@@ -3327,6 +3413,8 @@
     });
     $("#btn-supreme-activate").addEventListener("click", activateSupreme);
     $("#btn-supreme-lock").addEventListener("click", lockSupreme);
+    $("#btn-tunnel-start").addEventListener("click", startPublicTunnel);
+    $("#btn-tunnel-stop").addEventListener("click", stopPublicTunnel);
 
     $("#profile-form").addEventListener("submit", saveProfile);
     $("#phone-form").addEventListener("submit", savePhone);

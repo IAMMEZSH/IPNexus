@@ -15,6 +15,7 @@ IPNexus 1.0 — 通过 IP:端口 连接的聊天服务器
 """
 
 import argparse
+import atexit
 import base64
 import hashlib
 import hmac
@@ -37,6 +38,8 @@ import webbrowser
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, quote
+
+import tunnel as tunnel_mod
 
 APP_NAME = "IPNexus"
 VERSION = "1.0.0"
@@ -803,29 +806,35 @@ def lan_urls():
 
 
 def tunnel_status():
-    """Optional public tunnel. Off unless tunnel.py is running."""
-    path = os.path.join(APP_CFG["data_dir"], "tunnel.json")
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            raw = json.load(fh)
-        url = str(raw.get("url") or "")
-        parsed = urlparse(url)
-        host = (parsed.hostname or "").lower()
-        updated = float(raw.get("updated_at") or 0)
-        active = (
-            parsed.scheme == "https"
-            and host.endswith(".trycloudflare.com")
-            and time.time() - updated <= 45
-        )
-        if not active:
-            return {"active": False, "url": None}
-        return {
-            "active": True,
-            "url": url,
-            "started_at": int(raw.get("started_at") or 0),
-        }
-    except (OSError, ValueError, TypeError):
+    """Public tunnel state. Only the server can open it, and only for the supreme administrator."""
+    state = tunnel_mod.read_state(APP_CFG["data_dir"])
+    if not state:
         return {"active": False, "url": None}
+    return {
+        "active": True,
+        "url": state["url"],
+        "started_at": int(state.get("started_at") or 0),
+    }
+
+
+def tunnel_supreme_watchdog():
+    """Close the tunnel as soon as no live session holds supreme authority."""
+    while True:
+        time.sleep(10)
+        try:
+            if not tunnel_mod.read_state(APP_CFG["data_dir"]):
+                continue
+            live = dbq(
+                "SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id "
+                "WHERE u.is_owner=1 AND s.supreme_until>? AND s.expires_at>? LIMIT 1",
+                (now_ts(), now_ts()),
+                one=True,
+            )
+            if not live:
+                tunnel_mod.stop_managed(APP_CFG["data_dir"])
+                _security_log("tunnel_stop", "reason=no_active_supreme_session")
+        except Exception as exc:
+            _security_log("tunnel_watch_error", repr(exc))
 
 
 def key_file_path():
@@ -2060,6 +2069,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_supreme_import()
             if path == "/api/supreme/lock":
                 return self.api_supreme_lock()
+            if path == "/api/tunnel/start":
+                return self.api_tunnel_start()
+            if path == "/api/tunnel/stop":
+                return self.api_tunnel_stop()
             if path == "/api/account/phone":
                 return self.api_account_phone()
             if path == "/api/account/profile":
@@ -2364,6 +2377,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         dbx("DELETE FROM sessions WHERE token_hash=?", (user["sh"],))
         remove_presence_for_session(user["sh"])
+        if user["is_owner"] and tunnel_mod.stop_managed(APP_CFG["data_dir"]):
+            _security_log("tunnel_stop", "reason=owner_logout user={}".format(user["username"]))
         self.json_response({"ok": True}, headers=[("Set-Cookie", session_cookie("", clear=True))])
 
     def api_supreme_import(self):
@@ -2398,7 +2413,65 @@ class Handler(BaseHTTPRequestHandler):
         if not user["is_owner"]:
             raise ApiError(403, "只有最高管理员账号可以执行", "not_owner")
         dbx("UPDATE sessions SET supreme_until=0 WHERE token_hash=?", (user["sh"],))
-        self.json_response({"ok": True, "supreme_active": False, "supreme_until": 0})
+        stopped = tunnel_mod.stop_managed(APP_CFG["data_dir"])
+        if stopped:
+            _security_log("tunnel_stop", "reason=supreme_lock user={}".format(user["username"]))
+        self.json_response(
+            {
+                "ok": True,
+                "supreme_active": False,
+                "supreme_until": 0,
+                "tunnel": tunnel_status(),
+            }
+        )
+
+    def tunnel_authorized_user(self):
+        """Return the session user only for an owner with active supreme powers."""
+        user = self.require_user()
+        if not user:
+            return None
+        if not user["is_owner"]:
+            raise ApiError(403, "只有最高管理员账号可以执行", "not_owner")
+        if not self.require_supreme(user):
+            return None
+        return user
+
+    def api_tunnel_start(self):
+        user = self.tunnel_authorized_user()
+        if not user:
+            return
+        data = self.read_json()
+        if data is None:
+            return
+        try:
+            result = tunnel_mod.start_managed(
+                APP_CFG["port"], APP_CFG["data_dir"], user["username"]
+            )
+        except tunnel_mod.TunnelError as exc:
+            status = 409 if exc.code in ("active", "starting") else 400
+            raise ApiError(status, exc.message, exc.code)
+        _security_log(
+            "tunnel_start",
+            "user={} pid={} url={}".format(user["username"], result.get("pid"), result.get("url")),
+        )
+        self.json_response(
+            {"ok": True, "url": result.get("url"), "tunnel": tunnel_status()}
+        )
+
+    def api_tunnel_stop(self):
+        user = self.tunnel_authorized_user()
+        if not user:
+            return
+        data = self.read_json()
+        if data is None:
+            return
+        stopped = tunnel_mod.stop_managed(APP_CFG["data_dir"])
+        _security_log(
+            "tunnel_stop", "reason=api user={} stopped={}".format(user["username"], stopped)
+        )
+        self.json_response(
+            {"ok": True, "stopped": stopped, "tunnel": tunnel_status()}
+        )
 
     def api_account_phone(self):
         user = self.require_user()
@@ -3595,9 +3668,16 @@ def main():
     migrate_messages()
     init_watch()
     setup_code = ensure_setup_code()
+    try:
+        if tunnel_mod.cleanup_orphan(APP_CFG["data_dir"]):
+            print("已关闭上次运行遗留的公网隧道。")
+    except Exception as exc:
+        print("清理遗留公网隧道失败：{}".format(exc))
+    atexit.register(tunnel_mod.stop_managed, APP_CFG["data_dir"])
 
     threading.Thread(target=rate_cleaner, daemon=True).start()
     threading.Thread(target=discovery_listener, daemon=True).start()
+    threading.Thread(target=tunnel_supreme_watchdog, daemon=True).start()
 
     try:
         httpd = ThreadingHTTPServer(("0.0.0.0", APP_CFG["port"]), Handler)
@@ -3635,6 +3715,7 @@ def main():
     except KeyboardInterrupt:
         print("\n正在停止 IPNexus ...")
     finally:
+        tunnel_mod.stop_managed(APP_CFG["data_dir"])
         httpd.server_close()
         print("已停止。")
 

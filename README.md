@@ -6,7 +6,7 @@ IPNexus lets two or more devices talk to each other through a server you control
 
 The server is intentionally small: Python 3.9+ standard library only, one SQLite database, HTTP + Server-Sent Events (SSE), and a static single-page frontend. It runs on Windows, Linux, macOS, Android (Termux), and iOS (iSH). The browser client runs on any modern desktop or mobile browser. Message text is encrypted at rest with randomly generated data keys that rotate automatically; file bytes are streamed directly and are not buffered in memory.
 
-> **Private-network first.** IPNexus does **not** create or enable a public tunnel. LAN chatting works out of the box. Chatting across the internet requires a server that is genuinely reachable (public IP / VPS / port forwarding / your own reverse proxy). There is no NAT traversal.
+> **Private-network first.** IPNexus is LAN-only by default and never opens a public ingress automatically. The optional Cloudflare quick tunnel can be opened **only** by the owner account after importing `keys/supreme.key`; every other account is rejected by the server. Chatting across the internet otherwise requires a server that is genuinely reachable (public IP / VPS / port forwarding / your own reverse proxy). There is no NAT traversal.
 
 ---
 
@@ -48,7 +48,7 @@ The server is intentionally small: Python 3.9+ standard library only, one SQLite
 | Private rooms | A private room has a random 6-digit number and an 8-character password. **Both are required** to enter. The number is masked for people who are not members. |
 | Room creator | The creator can see the room number, reset the room password, and leave the room. Each account can create up to 10 rooms. |
 | LAN discovery | The **LAN** button sends a UDP broadcast on port `39001`; other IPNexus servers on the same subnet answer with their address. |
-| Optional public tunnel | Off by default. Run `tunnel.py` yourself to start a Cloudflare quick tunnel and receive a random `https://*.trycloudflare.com` address; stop it and the address disappears. |
+| Optional public tunnel | Off by default. Only the owner with active supreme powers (imported key file) can open a Cloudflare quick tunnel from the Supreme panel. It returns a random `https://*.trycloudflare.com` address and closes automatically on lock, logout, session expiry, or server stop. Other accounts have no start path. |
 | Real-time presence | Online state, multiple browser windows, join/leave, kick, mute, and message events are delivered over SSE. |
 | Supreme administrator | A file-gated owner account. The owner has a gold avatar frame and is immune to kick/mute. The owner can enter locked rooms without the room password when supreme authority is active. |
 | Moderation | The activated supreme administrator can kick a user from any room (which also bans that user from re-entering) and mute a user temporarily or permanently. |
@@ -415,7 +415,7 @@ The key is a bearer secret. Anyone who obtains it and can log in as the owner ca
 - **HTTP is plaintext by default.** Usernames, passwords, messages, cookies, and file bytes can be read by anyone who can sniff the network path. Use only on a trusted LAN. For internet exposure, terminate TLS with a reverse proxy or start the server with `--cert` and `--key`.
 - There is **no end-to-end encryption**. The running server decrypts messages to display them, and the vault master key is on the same host. At-rest encryption protects stolen database files that do not include `keys/vault.json`; it does not protect a compromised running host.
 - Uploaded file bodies, filenames, room names, topics, usernames, and metadata are **not** encrypted at rest. Use full-disk encryption for those.
-- There is **no NAT traversal and no public tunnel**. A server behind CGNAT is not reachable from the internet without a relay you control.
+- There is **no NAT traversal and no automatic public tunnel**. A server behind CGNAT is not reachable from the internet without a relay you control. The optional quick tunnel is opened manually by the supreme administrator and is never started by a normal account.
 - Phone numbers are self-asserted; there is no SMS verification.
 - There is no email/password recovery. The supreme administrator can reset a room password, but not a user's account password. A user who forgets their password cannot recover the account by design.
 - The owner cannot be kicked or muted, but the owner's account can still be attacked through stolen credentials. The key file only gates supreme powers; it does not replace a strong password.
@@ -467,7 +467,7 @@ Upgrade by replacing `server.py`, `web/`, the launchers, and the docs while keep
 4. Allow inbound TCP 8765 (or your chosen port) through the host firewall.
 5. For LAN discovery, allow inbound/outbound UDP 39001 on the same subnet.
 
-The server does not open a public address by itself. LAN access works as soon as the server starts. For access across networks, either use your own port forward, VPS, VPN, or reverse proxy, or start the optional Cloudflare quick tunnel described below.
+The server does not open a public address by itself. LAN access works as soon as the server starts. For access across networks, either use your own port forward, VPS, VPN, or reverse proxy, or let the supreme administrator open the optional Cloudflare quick tunnel described below.
 
 ### Internet
 
@@ -481,31 +481,39 @@ To chat across networks you need one of:
 
 The quick tunnel terminates TLS at Cloudflare and forwards to your local server. Any other public exposure should use HTTPS/TLS. Do not expose a plain HTTP password prompt to the internet.
 
-### Optional public tunnel
+### Optional public tunnel (supreme administrator only)
 
-IPNexus stays LAN-only until **you** start the tunnel. Nothing is exposed automatically, and no tunnel process is bundled or launched by the server.
+IPNexus stays LAN-only until the **supreme administrator** opens the tunnel. The server never starts it automatically, and there is **no command-line start**. The start and stop endpoints require the owner account **and** an active session that has imported `keys/supreme.key`; every other account receives `403`.
 
-1. Install the `cloudflared` binary:
+1. Install the `cloudflared` binary on the **server host**:
    - Windows: `winget install --id Cloudflare.cloudflared`
    - macOS: `brew install cloudflared`
    - Linux: use the `.deb`/`.rpm` or the static binary from the official download page
    - Termux: `pkg install cloudflared` if your mirror provides it; otherwise run the tunnel on a computer
    - iOS/iSH: there is no supported cloudflared binary; use Safari on the iPhone as a client of a tunnel running on a computer
-2. Keep IPNexus running on port `8765`.
-3. Start the tunnel yourself:
-   - Windows: double-click `tunnel-windows.bat`, or run `python tunnel.py`
-   - Linux/macOS/Termux: `python3 tunnel.py`
-   - Custom port or binary: `python tunnel.py --port 8765 --cloudflared /path/to/cloudflared`
-4. The script prints a random address such as `https://quiet-river-1234.trycloudflare.com` and writes it to `data/tunnel.json`. The web interface shows a banner with the address and a copy button.
-5. Keep the script window open. Press `Ctrl+C`, or run `python tunnel.py --stop`, to close the tunnel. The public address disappears; LAN access continues to work.
+   - Local option: put `cloudflared` (or `cloudflared.exe`) in the project `tools/` directory, or set `CLOUDFLARED` to its path
+2. Sign in to IPNexus with the owner account and import the key file in the **Supreme** panel.
+3. Open the same panel and press **Open public tunnel**. The server launches cloudflared and waits for the random address.
+4. The address appears in the Supreme panel, in the top banner, and in `data/tunnel.json`. It looks like `https://quiet-river-1234.trycloudflare.com`.
+5. Press **Close public tunnel** in the panel, lock supreme powers, log out, or stop the server. Any of these actions closes the tunnel and removes the address; LAN access continues.
 
-Important:
+Hard limits:
 
-- The random address changes every time you start the tunnel.
-- Anyone who has the address and a valid account can reach the login page. Registration, login, and setup remain rate-limited, and the first-run setup code is still required.
-- Supreme powers still require the imported key file; exposing the server does not grant them.
+- A normal user, even a room creator, cannot start or stop the tunnel. The UI hides the controls and the API re-checks the session on every request.
+- The tunnel closes automatically when the last session with active supreme powers disappears, when the 8-hour activation expires, or when the server exits.
+- The random address changes on every start and is valid only while the tunnel runs.
+- Anyone who has the address can reach the login page, but authentication, rate limits, setup gating, and supreme-key checks still apply.
 - A quick tunnel is intended for personal, temporary access. For an always-on public service, use a named Cloudflare tunnel or your own reverse proxy with a stable hostname, TLS, backups, and monitoring.
 - Do not share the address publicly. Treat it as a secret while the tunnel is running.
+
+Diagnostics and local emergency stop:
+
+```sh
+python tunnel.py --status
+python tunnel.py --stop
+```
+
+`--stop` only closes the tunnel; it cannot open one. Direct starting from the CLI is refused by design.
 
 ### iPhone / iPad
 
@@ -554,9 +562,9 @@ IPNexus/
   start.sh                  Linux/macOS launcher
   termux-start.sh           Android Termux launcher
   ish-start.sh              iOS iSH launcher
-  tunnel.py                 Optional Cloudflare quick tunnel (manual start only)
-  tunnel-windows.bat        Windows wrapper for tunnel.py
-  tunnel.sh                 Linux/macOS/Termux wrapper for tunnel.py
+  tunnel.py                 Tunnel manager: status/emergency stop only; start is supreme-only via API
+  tunnel-windows.bat        Windows wrapper for tunnel.py diagnostics
+  tunnel.sh                 Linux/macOS/Termux wrapper for tunnel.py diagnostics
   tests/
     smoke_test.py           Isolated end-to-end smoke test (exactly 79 checks)
   docs/

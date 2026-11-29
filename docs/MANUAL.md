@@ -51,7 +51,7 @@ The server stores accounts, rooms, messages, bans, and mutes in a local SQLite d
 The project is designed around three ideas:
 
 1. **A real IP:port server.** The address is not a metaphor; the server listens on a TCP port and serves the UI and API from it.
-2. **Private by default.** It works on a LAN without a public tunnel. It does not create a public ingress unless you start `tunnel.py` yourself.
+2. **Private by default.** It works on a LAN without a public tunnel. It never creates a public ingress automatically; the optional tunnel can be opened only by the activated supreme administrator from the web UI.
 3. **A file-gated owner.** The owner account is not automatically all-powerful. Supreme authority requires a key file that is shown once and stored only as a hash.
 
 ---
@@ -97,7 +97,7 @@ A modern browser:
 ### 3.3 Network
 
 - LAN: all devices on the same Wi-Fi or wired network.
-- Internet: a genuinely reachable server address. IPNexus does not perform NAT traversal; the optional `tunnel.py` can create a Cloudflare quick tunnel that you start manually.
+- Internet: a genuinely reachable server address. IPNexus does not perform NAT traversal; the optional Cloudflare quick tunnel can be opened only by the activated supreme administrator from the Supreme panel.
 
 ---
 
@@ -582,7 +582,7 @@ Phone / laptop  ──Wi-Fi──►  Router  ──►  Server 192.168.1.20:876
 ```
 
 - No router port forwarding.
-- No automatic public tunnel. The optional `tunnel.py` remains off until you run it.
+- No automatic public tunnel. The optional tunnel remains off until the activated supreme administrator opens it in the web UI.
 - No exposure to the internet while the tunnel is off.
 - Works when all devices are on the same subnet and client isolation is off.
 
@@ -594,9 +594,9 @@ To let people outside your LAN connect, the server must be reachable. Options:
 2. **Home server + port forwarding** on the router, plus a static/public address or dynamic DNS.
 3. **VPN** such as WireGuard or Tailscale that puts clients on the same private network.
 4. **Your own reverse proxy** with TLS.
-5. **The optional quick tunnel** in this repository: run `tunnel.py` on the server host and share the random `https://*.trycloudflare.com` address while it is running. See chapter 27.
+5. **The optional quick tunnel** in this repository: only the activated supreme administrator can open it from the Supreme panel; the random `https://*.trycloudflare.com` address works while the tunnel is active. See chapter 27.
 
-IPNexus itself has no NAT traversal and no relay, and it never starts a tunnel on its own. The optional quick tunnel is started by you as a separate process. If the network cannot reach the server, the chat cannot work; this is a network limitation, not a UI bug.
+IPNexus itself has no NAT traversal and no relay, and it never starts a tunnel on its own. The optional quick tunnel can be opened only by the activated supreme administrator in the web UI. If the network cannot reach the server, the chat cannot work; this is a network limitation, not a UI bug.
 
 ### 15.3 Ports
 
@@ -892,7 +892,7 @@ If a phone request never appears, the request never reached the server. If it ap
 - No account deletion in the UI.
 - No password recovery without an existing session.
 - No E2E encryption.
-- No automatic NAT traversal or automatic tunnel; the optional quick tunnel starts only when you run `tunnel.py`.
+- No automatic NAT traversal or automatic tunnel; the optional quick tunnel can be opened only by the activated supreme administrator in the web UI.
 - No SMS verification.
 - Room passwords are 8 characters from a fixed alphabet; suitable for a private group, not a high-security secret.
 - The owner key is a bearer file; there is no hardware token or second factor.
@@ -1211,21 +1211,25 @@ The security panel displays generation, active key id, retained key count, last 
 
 ---
 
-## 27. Optional public tunnel
+## 27. Optional public tunnel (supreme administrator only)
 
 ### 27.1 What it is
 
-IPNexus includes `tunnel.py`, a small standard-library wrapper around the Cloudflare `cloudflared` binary. It creates a **quick tunnel**: an outbound connection from your computer to Cloudflare that receives a random `https://<words>.trycloudflare.com` address and forwards requests to `http://127.0.0.1:8765`.
+IPNexus includes a small standard-library tunnel manager that wraps the Cloudflare `cloudflared` binary. When the supreme administrator opens it, it creates a **quick tunnel**: an outbound connection from the server host to Cloudflare that receives a random `https://<words>.trycloudflare.com` address and forwards requests to `http://127.0.0.1:8765`.
 
-The tunnel is always opt-in:
+The tunnel is always opt-in and restricted:
 
-- the server never starts it;
+- the server never starts it automatically;
 - the server never downloads `cloudflared`;
+- only the owner account with an active supreme session (imported `keys/supreme.key`) can start or stop it;
+- normal users, room creators, and anonymous visitors receive `403` from the API and never see the controls;
 - while it is off, IPNexus is LAN-only;
 - while it is on, the random address works from any network, including cellular data;
 - when it stops, the address stops working and disappears from the UI.
 
 ### 27.2 Install cloudflared
+
+Install it on the **server host**:
 
 | Platform | Command |
 | --- | --- |
@@ -1238,41 +1242,33 @@ The tunnel is always opt-in:
 
 Official page: `https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/`
 
-`tunnel.py` finds `cloudflared` on `PATH`, in the project directory, in `tools/`, or via `--cloudflared PATH`. You can also set the `CLOUDFLARED` environment variable.
+The server finds `cloudflared` on `PATH`, in the project directory, in `tools/`, or via the `CLOUDFLARED` environment variable.
 
 ### 27.3 Start and stop
 
-Start IPNexus first, then in a second terminal:
+1. Sign in with the owner account.
+2. Open the **Supreme** panel and import `keys/supreme.key` (8-hour activation).
+3. In the same panel, press **Open public tunnel**. The server itself launches cloudflared and waits up to 30 seconds for the address.
+4. When the address is ready it appears in the panel, in the top banner, and in `data/tunnel.json`.
+
+There is **no command-line start**. Running `python tunnel.py` without flags prints instructions and exits; this is deliberate so no ordinary account or casual script can open a public ingress.
+
+Close the tunnel with:
+
+- **Close public tunnel** in the Supreme panel;
+- **Lock supreme powers** — closing the tunnel is part of the lock operation;
+- **Logout** of the owner account;
+- waiting for the 8-hour supreme activation to expire (the watchdog closes it within about 10 seconds);
+- stopping the server (the child cloudflared process is terminated).
+
+Local diagnostics and emergency stop:
 
 ```sh
-# Windows
-python tunnel.py
-# or double-click tunnel-windows.bat
-
-# Linux / macOS / Termux
-python3 tunnel.py
-
-# custom binary or port
-python tunnel.py --port 8765 --cloudflared /opt/cloudflared
-```
-
-Wait for a line like:
-
-```text
- PUBLIC TUNNEL ACTIVE
- https://quiet-river-1234.trycloudflare.com
-```
-
-The web interface shows a banner with the same address and a copy button. The address is written to `data/tunnel.json` while the tunnel is alive; the server exposes it through `/api/meta` only when the heartbeat is fresh.
-
-Stop with `Ctrl+C` in the tunnel window, or from another terminal:
-
-```sh
-python tunnel.py --stop
 python tunnel.py --status
+python tunnel.py --stop
 ```
 
-Closing the window also stops cloudflared. The server keeps running and LAN access is unaffected.
+`--stop` only closes an existing tunnel. It cannot open one.
 
 ### 27.4 What the address means
 
@@ -1300,11 +1296,12 @@ A quick tunnel is for temporary personal access, not a production hosting platfo
 
 | Symptom | Check |
 | --- | --- |
-| `cloudflared was not found` | Install it, put it on `PATH`, or pass `--cloudflared`. |
-| No URL appears | cloudflared may be blocked by a firewall/proxy; run `cloudflared tunnel --url http://127.0.0.1:8765` manually and read its output. |
+| `cloudflared is not installed` | Install it on the server host, put it on `PATH`, copy it into `tools/`, or set `CLOUDFLARED`. |
+| No URL appears | cloudflared may be blocked by a firewall/proxy or rate-limited by Cloudflare. The UI shows the last cloudflared output line; a `429` means too many quick tunnels were requested recently — wait and retry. |
+| `403 not_owner` or `403 supreme` | Only the owner account with active supreme powers can open the tunnel. Import the key file first. |
 | URL returns 502 | IPNexus is not running on the chosen port, or the port is wrong. |
-| URL worked, then stopped | The tunnel process exited or the window was closed. Start it again; the address changes. |
-| UI banner not showing | The server checks `data/tunnel.json` freshness (45 seconds). Refresh the page or wait for the 20-second poll. |
+| URL worked, then stopped | The supreme session was locked, logged out, expired, the server stopped, or cloudflared exited. Start it again; the address changes. |
+| UI banner not showing | The server checks `data/tunnel.json` freshness (30 seconds). Refresh the page or wait for the 20-second poll. |
 | Tunnel starts but phone cannot log in | The page is reachable; check credentials, rate limits, and cookies. The tunnel does not bypass authentication. |
 
 ---

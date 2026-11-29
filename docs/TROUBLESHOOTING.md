@@ -570,7 +570,7 @@ The QR contains a plain `http://` LAN URL. Some camera apps refuse non-HTTPS lin
 
 ## 15. Optional public tunnel
 
-The tunnel is off unless you start it. A LAN-only server is the default and is not a fault.
+The tunnel is off unless the activated supreme administrator opens it from the Supreme panel. A LAN-only server is the default and is not a fault.
 
 ### 15.1 Check the state
 
@@ -579,39 +579,66 @@ python tunnel.py --status
 ```
 
 - `Tunnel: OFF (LAN only)` — nothing is exposed; use the LAN address.
-- `Tunnel: ON` with a URL — cloudflared is running and the heartbeat is fresh.
+- `Tunnel: ON` with a URL — cloudflared is running, the heartbeat is fresh, and an active supreme session opened it.
 
-### 15.2 `cloudflared was not found`
+The CLI never opens a tunnel. Running `python tunnel.py` without flags prints instructions and exits.
 
-Install it (`winget`, `brew`, distribution package, or the official static binary), put it on `PATH`, or pass `--cloudflared /path/to/cloudflared`. On iOS/iSH there is no supported binary; run the tunnel on a computer.
+### 15.2 `403 not_owner` or `403 supreme`
 
-### 15.3 No URL appears
+Only the owner account with active supreme powers can start or stop the tunnel:
 
-Run cloudflared manually and read its output:
+1. sign in as the owner;
+2. import `keys/supreme.key` in the Supreme panel;
+3. press **Open public tunnel** there.
+
+A normal account, room creator, or anonymous request always receives `403`/`401`; this is intentional, not a bug.
+
+### 15.3 `cloudflared is not installed`
+
+Install it on the server host (`winget`, `brew`, distribution package, or the official static binary), put it on `PATH`, copy it into the project `tools/` directory, or set the `CLOUDFLARED` environment variable. The UI shows the reason returned by the server. On iOS/iSH there is no supported binary; run the tunnel on a computer.
+
+### 15.4 No URL appears
+
+The UI shows the last cloudflared output line. Common causes:
+
+- outbound HTTPS to Cloudflare is blocked by a firewall, proxy, or DNS filter;
+- Cloudflare returns `429` for too many quick-tunnel requests from the same network; wait and retry;
+- the binary is present but cannot run on this platform.
+
+You can run cloudflared manually to see the full log:
 
 ```sh
 cloudflared tunnel --url http://127.0.0.1:8765 --no-autoupdate
 ```
 
-If it cannot connect, a firewall, proxy, or DNS filter is blocking outbound HTTPS. The IPNexus server does not need any inbound port for a quick tunnel.
+The IPNexus server does not need any inbound port for a quick tunnel.
 
-### 15.4 The URL returns 502 or times out
+### 15.5 The URL returns 502 or times out
 
-- Confirm IPNexus is running on the port passed to `tunnel.py`.
-- The tunnel forwards to `127.0.0.1:<port>`; a server bound to another interface still works for loopback, but the port must match.
+- Confirm IPNexus is running on the same port the server launched the tunnel for.
+- The tunnel forwards to `127.0.0.1:<port>`; the server must be listening on that port.
 - Restart the tunnel after changing the server port.
 
-### 15.5 The banner does not appear
+### 15.6 The banner does not appear
 
-The server reports the tunnel only when `data/tunnel.json` is fresh (45 seconds) and the URL ends in `.trycloudflare.com`. Refresh the page; the client also polls every 20 seconds. Check `/api/meta` for the `tunnel` object.
+The server reports the tunnel only when `data/tunnel.json` is fresh (30 seconds) and the URL ends in `.trycloudflare.com`. Refresh the page; the client also polls every 20 seconds. Check `/api/meta` for the `tunnel` object.
 
-### 15.6 The address stopped working
+### 15.7 The address stopped working
 
-Closing the tunnel window, pressing Ctrl+C, `python tunnel.py --stop`, or a cloudflared crash removes the address. Start it again; the address is random and will be different.
+Any of these closes the tunnel and removes the address:
 
-### 15.7 Security expectations
+- **Close public tunnel** in the Supreme panel;
+- locking supreme powers;
+- owner logout;
+- the 8-hour supreme activation expiring (watchdog, about 10 seconds);
+- server shutdown;
+- a cloudflared crash.
 
-The address is public while active. Authentication, rate limits, the setup code, and supreme-key checks still apply. Do not post the address publicly; stop the tunnel when finished. Cloudflare terminates TLS and can observe connection metadata.
+Start it again from the Supreme panel; the address is random and will be different.
+
+### 15.8 Security expectations
+
+The address is public while active. Authentication, rate limits, the setup code, and supreme-key checks still apply. No normal account has a start path in the UI or API, and the CLI has no start. Do not post the address publicly; close the tunnel when finished. Cloudflare terminates TLS and can observe connection metadata. Someone with full control of the server operating system can still run cloudflared outside IPNexus; protect the host account.
 
 ---
 
