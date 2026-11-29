@@ -134,7 +134,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 - The web controls are rendered only inside the Supreme panel when both conditions are true. Hiding the UI is cosmetic; the server check is authoritative and runs on every call.
 - There is no command-line start. `tunnel.py` refuses to open a tunnel and only reports status or performs a local emergency stop.
 - The tunnel closes automatically when the owner locks supreme powers, logs out, loses the last active supreme session, the 8-hour activation expires (watchdog, about 10 seconds), or the server exits. The child cloudflared process is terminated, not left as an orphan.
-- State is written to `data/tunnel.json` with a 5-second heartbeat; `/api/meta` exposes the URL only while the heartbeat is fresh (30 seconds).
+- State is written to `data/tunnel.json` with a 5-second heartbeat; `/api/meta` exposes the URL only while the heartbeat is fresh (30 seconds). The URL is a **public field**: every visitor, including unauthenticated visitors on the sign-in and setup pages, receives it so the project can publish the tunnel to everyone. When no tunnel is active, the same UI displays the tunnel-not-open state.
 - Start and stop events are recorded in `security.log` with the owner username and process id, never with cookies or passwords.
 - Boundary: this controls every path inside IPNexus. A person with full OS-level access to the host can always run `cloudflared` themselves; no application can prevent that. Host access is already equivalent to full compromise in the threat model.
 
@@ -168,7 +168,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 - [ ] Server and clients on a trusted WPA2/WPA3 network.
 - [ ] Host firewall allows TCP 8765 only from the LAN.
 - [ ] No router port forwarding.
-- [ ] Optional tunnel is off: `python tunnel.py --status` reports `Tunnel: OFF`. Only the owner with active supreme powers can open it. If you open it, treat the random address as a secret and close it when finished.
+- [ ] Optional tunnel is off: `python tunnel.py --status` reports `Tunnel: OFF`. Only the owner with active supreme powers can open it. While it is on, the random address is intentionally published to every visitor in the UI; close it when finished.
 - [ ] Owner password is unique and long.
 - [ ] `keys/supreme.key` backed up offline.
 - [ ] `keys/vault.json` backed up with the database; without it, message text is unrecoverable.
@@ -191,7 +191,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 For the optional quick tunnel specifically:
 
 - [ ] Start it only from the Supreme panel when needed; close it with the panel button, lock supreme powers, or `python tunnel.py --stop`.
-- [ ] Do not publish the random address; it changes on every start.
+- [ ] Expect the random address to be visible to everyone in the project while it is active; this is a deliberate product requirement, not a leak. It changes on every start.
 - [ ] Remember that Cloudflare terminates TLS and can observe connection metadata.
 - [ ] Keep the owner password strong; the public login page is reachable by anyone with the address.
 - [ ] Use a named tunnel or your own reverse proxy for stable, long-running public service.
@@ -218,11 +218,11 @@ The attacker can decrypt retained message text offline. They cannot use the vaul
 
 ### Stolen database, vault, and supreme key
 
-Full compromise of that installation. Rotate the supreme key by creating a fresh installation and migrating deliberately, or accept that the stolen key remains valid. The v1.0.0 vault rotates automatically, but the supreme key does not.
+Full compromise of that installation. Rotate the supreme key by creating a fresh installation and migrating deliberately, or accept that the stolen key remains valid. The v1.1.0 vault rotates automatically, but the supreme key does not.
 
 ### Malicious room member
 
-They can read messages and download files in rooms they joined, upload files, and send spam within rate limits. The supreme administrator can mute or kick them. There is no per-room admin role in 1.0.0 besides the creator's password reset and topic edit. An uploaded file is not scanned; a malicious HTML/SVG file is served with `Content-Disposition: attachment`, but users should still treat unknown files as untrusted.
+They can read messages and download files in rooms they joined, upload files, and send spam within rate limits. The supreme administrator can mute or kick them. There is no per-room admin role in 1.1.0 besides the creator's password reset and topic edit. An uploaded file is not scanned; a malicious HTML/SVG file is served with `Content-Disposition: attachment`, but users should still treat unknown files as untrusted.
 
 ### Network sniffer on the LAN
 
@@ -267,4 +267,4 @@ If you need retention controls, add a scheduled SQLite cleanup appropriate for y
 - Add an audit table for moderation actions.
 - Add TOTP as a second factor for the owner.
 
-These are deployment or future-version choices, not claims about 1.0.0.
+These are deployment or future-version choices, not claims about 1.1.0.

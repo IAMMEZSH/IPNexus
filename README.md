@@ -1,6 +1,9 @@
 # IPNexus
 
-**A self-hosted, IP:port chat server with a browser UI for local networks and private deployments.**
+**Latest release: 1.1.0.** A self-hosted, IP:port chat server with a browser UI for local networks and private deployments.
+
+Download the newest `IPNexus-1.1.0.zip` from this repository's Releases page. The archive contains the complete server, browser client, documentation, screenshots, and tests; no build step is required.
+
 
 IPNexus lets two or more devices talk to each other through a server you control. Start one Python process, open the web UI from any device, create a room, and share the address. Send messages, transfer large files at the speed of the underlying network, search the full room history, and use the built-in network toolbox. No cloud account, no external database, no third-party JavaScript, and no build step are required.
 
@@ -48,7 +51,7 @@ The server is intentionally small: Python 3.9+ standard library only, one SQLite
 | Private rooms | A private room has a random 6-digit number and an 8-character password. **Both are required** to enter. The number is masked for people who are not members. |
 | Room creator | The creator can see the room number, reset the room password, and leave the room. Each account can create up to 10 rooms. |
 | LAN discovery | The **LAN** button sends a UDP broadcast on port `39001`; other IPNexus servers on the same subnet answer with their address. |
-| Optional public tunnel | Off by default. Only the owner with active supreme powers (imported key file) can open a Cloudflare quick tunnel from the Supreme panel. It returns a random `https://*.trycloudflare.com` address and closes automatically on lock, logout, session expiry, or server stop. Other accounts have no start path. |
+| Optional public tunnel | Off by default. Only the owner with active supreme powers (imported key file) can open a Cloudflare quick tunnel from the Supreme panel. While active, the random `https://*.trycloudflare.com` address is published on every screen, including the sign-in and setup pages, so every user can see it; while off, every screen says the tunnel is not open and the service is LAN-only. It closes automatically on lock, logout, session expiry, or server stop. Other accounts have no start path. |
 | Real-time presence | Online state, multiple browser windows, join/leave, kick, mute, and message events are delivered over SSE. |
 | Supreme administrator | A file-gated owner account. The owner has a gold avatar frame and is immune to kick/mute. The owner can enter locked rooms without the room password when supreme authority is active. |
 | Moderation | The activated supreme administrator can kick a user from any room (which also bans that user from re-entering) and mute a user temporarily or permanently. |
@@ -98,11 +101,15 @@ The server is intentionally small: Python 3.9+ standard library only, one SQLite
 | --- | --- |
 | ![Mobile layout](docs/screenshots/09-mobile-chat.png) | ![Sign in](docs/screenshots/10-sign-in.png) |
 
-| iPhone Safari opening the live LAN URL |
-| --- |
-| ![iPhone Safari over LAN](docs/screenshots/11-iphone-safari-lan.png) |
+| iPhone-sized browser over LAN | Public tunnel published to everyone |
+| --- | --- |
+| ![iPhone-sized LAN view](docs/screenshots/11-iphone-safari-lan.png) | ![Public tunnel status on the sign-in page](docs/screenshots/12-public-tunnel.png) |
 
-The screenshots are captured from the running application with an automated Edge/Playwright session; the last one uses an iPhone 13 device profile against the live LAN address. Labels inside the product UI are Chinese; this README and every file under `docs/` are written in English.
+| Supreme panel with the owner-only tunnel control |
+| --- |
+| ![Supreme panel and tunnel control](docs/screenshots/13-supreme-tunnel.png) |
+
+The screenshots are captured from the running 1.1.0 application with an automated Edge/Playwright session. The mobile views use an iPhone 13 device profile. The public-tunnel example shows the deliberate product rule: once the owner opens the tunnel, the address is published on every screen, including sign-in and setup; when it is closed, every screen says the tunnel is not open. Labels inside the product UI are Chinese; this README and every file under `docs/` are written in English.
 
 ---
 
@@ -249,7 +256,7 @@ node --check web/app.js
 curl -s http://127.0.0.1:8765/api/meta
 ```
 
-The last command should return JSON containing `"app": "IPNexus"` and `"version": "1.0.0"`.
+The last command should return JSON containing `"app": "IPNexus"` and `"version": "1.1.0"`.
 
 ---
 
@@ -357,7 +364,7 @@ The speed test is intentionally streamed and discarded; it measures the same HTT
 
 ## Encryption at rest and automatic key rotation
 
-IPNexus 1.0.0 adds a dedicated field-encryption layer for message text. The design is deliberately modest and auditable with the standard library:
+IPNexus 1.1.0 uses a dedicated field-encryption layer for message text. The design is deliberately modest and auditable with the standard library:
 
 - **Cipher construction:** HKDF-SHA256 derives a per-message encryption key and MAC key. The plaintext is XORed with an HMAC-SHA256 counter-mode keystream. A 32-byte HMAC-SHA256 tag over `prefix || nonce || ciphertext` provides Encrypt-then-MAC integrity.
 - **Envelope:** `enc:v1:<key_id>:<nonce_b64>:<tag_b64>:<cipher_b64>` in SQLite. The plaintext never appears in the database for new messages.
@@ -494,17 +501,18 @@ IPNexus stays LAN-only until the **supreme administrator** opens the tunnel. The
    - Local option: put `cloudflared` (or `cloudflared.exe`) in the project `tools/` directory, or set `CLOUDFLARED` to its path
 2. Sign in to IPNexus with the owner account and import the key file in the **Supreme** panel.
 3. Open the same panel and press **Open public tunnel**. The server launches cloudflared and waits for the random address.
-4. The address appears in the Supreme panel, in the top banner, and in `data/tunnel.json`. It looks like `https://quiet-river-1234.trycloudflare.com`.
-5. Press **Close public tunnel** in the panel, lock supreme powers, log out, or stop the server. Any of these actions closes the tunnel and removes the address; LAN access continues.
+4. The address appears in the Supreme panel, in the top banner, on the sign-in and setup pages, and in `data/tunnel.json`. It looks like `https://quiet-river-1234.trycloudflare.com`. Every visitor and every logged-in user sees the same published address within five seconds; the UI never hides it behind the owner account while the tunnel is active. This project-wide publication rule is the 1.1.0 behavior; the address is intentionally not treated as a secret inside the project.
+5. When the tunnel is off, every screen shows **Public tunnel: not open / LAN only**. Press **Close public tunnel** in the panel, lock supreme powers, log out, or stop the server. Any of these actions closes the tunnel and removes the address; LAN access continues.
 
 Hard limits:
 
 - A normal user, even a room creator, cannot start or stop the tunnel. The UI hides the controls and the API re-checks the session on every request.
 - The tunnel closes automatically when the last session with active supreme powers disappears, when the 8-hour activation expires, or when the server exits.
 - The random address changes on every start and is valid only while the tunnel runs.
+- The active address is intentionally public **inside the project**: it is shown to every visitor and user, including people who have not signed in. The project does not pretend the address is secret while the tunnel is open.
 - Anyone who has the address can reach the login page, but authentication, rate limits, setup gating, and supreme-key checks still apply.
 - A quick tunnel is intended for personal, temporary access. For an always-on public service, use a named Cloudflare tunnel or your own reverse proxy with a stable hostname, TLS, backups, and monitoring.
-- Do not share the address publicly. Treat it as a secret while the tunnel is running.
+- Close the tunnel when you no longer need it; while it is open, the public address is exposed by design.
 
 Diagnostics and local emergency stop:
 

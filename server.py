@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IPNexus 1.0 — 通过 IP:端口 连接的聊天服务器
+IPNexus 1.1.0 — 通过 IP:端口 连接的聊天服务器
 纯 Python 标准库，无第三方依赖。
 
 功能：
@@ -42,7 +42,7 @@ from urllib.parse import urlparse, parse_qs, unquote, quote
 import tunnel as tunnel_mod
 
 APP_NAME = "IPNexus"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.abspath(os.path.join(BASE_DIR, "web"))

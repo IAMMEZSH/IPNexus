@@ -267,7 +267,7 @@ def main():
         anon = Client(port)
         status, meta, _ = anon.get("/api/meta")
         check("meta endpoint responds", status == 200 and meta.get("app") == "IPNexus", meta)
-        check("version is 1.0.0", meta.get("version") == "1.0.0", meta.get("version"))
+        check("version is 1.1.0", meta.get("version") == "1.1.0", meta.get("version"))
         check("fresh instance requires setup", meta.get("setup_required") is True, meta)
 
         status, html, headers = anon.request("GET", "/", raw=True)

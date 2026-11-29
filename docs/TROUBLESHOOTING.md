@@ -428,7 +428,7 @@ Rooms are not automatically deleted. Check that you are looking at the correct s
 
 ### 10.4 "Maximum 10 rooms"
 
-Each account can create 10 rooms. Leave or delete rooms outside the app if you need a larger limit; there is no UI to delete rooms in 1.0.0.
+Each account can create 10 rooms. Leave or delete rooms outside the app if you need a larger limit; there is no UI to delete rooms in 1.1.0.
 
 ---
 
@@ -638,7 +638,7 @@ Start it again from the Supreme panel; the address is random and will be differe
 
 ### 15.8 Security expectations
 
-The address is public while active. Authentication, rate limits, the setup code, and supreme-key checks still apply. No normal account has a start path in the UI or API, and the CLI has no start. Do not post the address publicly; close the tunnel when finished. Cloudflare terminates TLS and can observe connection metadata. Someone with full control of the server operating system can still run cloudflared outside IPNexus; protect the host account.
+The address is public while active and is intentionally published on every screen, including the sign-in and setup pages, so all users can see it. Authentication, rate limits, the setup code, and supreme-key checks still apply. No normal account has a start path in the UI or API, and the CLI has no start. Close the tunnel when finished; while it is open, the address is exposed by design. Cloudflare terminates TLS and can observe connection metadata. Someone with full control of the server operating system can still run cloudflared outside IPNexus; protect the host account.
 
 ---
 

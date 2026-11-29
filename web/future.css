@@ -266,6 +266,23 @@ input:focus, textarea:focus {
 .auth-card h1 { letter-spacing: 0.05em; text-shadow: 0 0 26px rgba(63, 242, 255, 0.18); }
 .warn-box { border-radius: 2px; border-color: rgba(255, 211, 122, 0.3); }
 .key-text { border-radius: 2px; }
+pre.key-text {
+  display: block;
+  width: 100%;
+  min-height: 210px;
+  margin: 14px 0 0;
+  padding: 12px;
+  border: 1px solid rgba(244, 199, 106, 0.22);
+  background: rgba(1, 9, 17, 0.82);
+  color: #c9d6f2;
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  user-select: text;
+}
 
 /* ---------- app shell ---------- */
 .app { gap: 13px; padding: 13px; }
@@ -396,10 +413,41 @@ input:focus, textarea:focus {
 .banner { border-bottom-color: rgba(63, 242, 255, 0.1); }
 .supreme-banner { background: linear-gradient(90deg, rgba(255, 211, 122, 0.13), rgba(255, 211, 122, 0.015)); }
 .tunnel-banner { background: linear-gradient(90deg, rgba(63, 242, 255, 0.12), rgba(63, 242, 255, 0.015)); color: #a7f3ea; }
+.tunnel-banner.off { background: rgba(108, 132, 166, 0.06); color: #8697b3; }
+.tunnel-banner.off .banner-dot { background: #66758c; box-shadow: none; opacity: 0.65; }
 .tunnel-banner a { color: #8ff0e3; text-decoration: none; border-bottom: 1px dashed rgba(143, 240, 227, 0.5); word-break: break-all; }
 .tunnel-banner .banner-btn { margin-left: 6px; }
 .tunnel-info { margin-top: 4px; color: #8ff0e3; word-break: break-all; }
-@media (max-width: 720px) { .tunnel-banner { flex-wrap: wrap; } }
+.public-tunnel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 14px 0 4px;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: #8697b3;
+  border: 1px solid rgba(108, 132, 166, 0.2);
+  border-radius: 10px;
+  background: rgba(108, 132, 166, 0.05);
+}
+.public-tunnel.on { color: #a7f3ea; border-color: rgba(63, 242, 255, 0.28); background: linear-gradient(90deg, rgba(63, 242, 255, 0.1), rgba(63, 242, 255, 0.015)); }
+.pt-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 1px; transform: rotate(45deg); background: #66758c; }
+.public-tunnel.on .pt-dot { background: #43fbff; box-shadow: 0 0 10px rgba(63, 242, 255, 0.85); }
+.pt-label { color: #b9c8de; }
+.pt-note { color: inherit; opacity: 0.78; }
+.public-tunnel strong { color: inherit; font-weight: 600; }
+.pt-link { flex: 1 1 240px; min-width: 0; color: #8ff0e3; word-break: break-all; border-bottom: 1px dashed rgba(143, 240, 227, 0.5); }
+.pt-copy {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  font-size: 11px;
+  color: #8ff0e3;
+  border: 1px solid rgba(63, 242, 255, 0.35);
+  border-radius: 7px;
+  background: rgba(63, 242, 255, 0.08);
+}
+@media (max-width: 720px) { .tunnel-banner { flex-wrap: wrap; } .tunnel-banner .banner-btn { margin-left: 0; } .pt-link { flex-basis: 100%; } }
 .banner-dot { border-radius: 1px; transform: rotate(45deg); }
 .warn-banner { background: rgba(255, 148, 84, 0.07); }
 
@@ -1381,9 +1429,11 @@ body.compact .day-sep { margin: 4px 0 0; }
 /* ---------- responsive refinements ---------- */
 @media (max-width: 1180px) {
   .sidebar, .chat { clip-path: none; }
+  .members { position: fixed; }
 }
 @media (max-width: 860px) {
   .app { padding: 8px; gap: 8px; }
+  .sidebar { position: fixed; }
   .security-chip { padding: 0 7px; gap: 5px; }
   .sec-chip-label, .sec-chip-unit { display: none; }
   .chat-head-actions { gap: 5px; }

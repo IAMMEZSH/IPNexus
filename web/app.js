@@ -462,26 +462,65 @@
       box.appendChild(document.createTextNode("当前地址：" + location.origin));
     }
     box.appendChild(el("div", "", "服务端口 " + (state.meta.port || location.port || "8765") + " · v" + (state.meta.version || "")));
-    if (state.meta.tunnel && state.meta.tunnel.active && state.meta.tunnel.url) {
-      box.appendChild(el("div", "tunnel-info", "公网隧道：" + state.meta.tunnel.url));
-    }
   }
 
   function applyTunnel(tunnel) {
-    const banner = $("#tunnel-banner");
-    if (!banner) return;
     const url = tunnel && tunnel.active ? String(tunnel.url || "") : "";
-    const link = $("#tunnel-link");
     if (state.meta) state.meta.tunnel = tunnel;
-    banner.classList.toggle("hidden", !url);
     state.tunnelUrl = url;
-    if (url) {
-      link.textContent = url;
-      link.href = url;
-    } else {
-      link.removeAttribute("href");
-      link.textContent = "";
+
+    const banner = $("#tunnel-banner");
+    if (banner) {
+      banner.classList.toggle("off", !url);
+      banner.classList.toggle("on", !!url);
+      const label = $("#tunnel-banner-label");
+      if (label) {
+        label.textContent = url
+          ? "公网隧道已开启：所有人可见（含登录页）"
+          : "公网隧道未开启：当前仅局域网";
+      }
+      const link = $("#tunnel-link");
+      const copy = $("#btn-tunnel-copy");
+      if (url) {
+        if (link) {
+          link.textContent = url;
+          link.href = url;
+          link.classList.remove("hidden");
+        }
+        if (copy) copy.classList.remove("hidden");
+      } else {
+        if (link) {
+          link.removeAttribute("href");
+          link.textContent = "";
+          link.classList.add("hidden");
+        }
+        if (copy) copy.classList.add("hidden");
+      }
     }
+
+    $$("[data-public-tunnel]").forEach((block) => {
+      block.classList.toggle("on", !!url);
+      block.classList.toggle("off", !url);
+      const stateText = block.querySelector("[data-pt-state]");
+      const note = block.querySelector("[data-pt-note]");
+      const link = block.querySelector("[data-pt-link]");
+      const copy = block.querySelector("[data-pt-copy]");
+      if (stateText) stateText.textContent = url ? "已开启" : "未开启";
+      if (note) note.textContent = url ? "所有人可访问" : "当前仅局域网";
+      if (link) {
+        if (url) {
+          link.textContent = url;
+          link.href = url;
+          link.classList.remove("hidden");
+        } else {
+          link.removeAttribute("href");
+          link.textContent = "";
+          link.classList.add("hidden");
+        }
+      }
+      if (copy) copy.classList.toggle("hidden", !url);
+    });
+
     renderTunnelControls();
   }
 
@@ -574,6 +613,12 @@
     } catch (err) {
       /* keep the last known state */
     }
+  }
+
+  function copyPublicTunnel() {
+    const url = state.tunnelUrl || ($("#tunnel-link") && $("#tunnel-link").textContent) || "";
+    if (!url) return;
+    copyText(url).then((ok) => toast(ok ? "公网地址已复制" : "复制失败，请手动选择", ok ? "ok" : "err"));
   }
 
   function fillGuideUrls() {
@@ -3169,8 +3214,7 @@
       state.supreme = false;
       state.supremeUntil = 0;
       state.keyText = res.key_file || "";
-      $("#key-text").value = state.keyText;
-      $("#key-path-line").textContent = "服务器密钥路径：" + (res.key_path || "keys/supreme.key");
+      $("#key-text").textContent = state.keyText;
       showScreen("key");
       toast("最高管理员已创建，请保存密钥文件", "gold", 6000);
     } catch (err) {
@@ -3284,11 +3328,11 @@
     });
 
     $("#btn-key-download").addEventListener("click", () => {
-      downloadText("IPNexus-最高权限密钥.key", state.keyText || $("#key-text").value || "");
+      downloadText("IPNexus-最高权限密钥.key", state.keyText || $("#key-text").textContent || "");
       toast("密钥文件已下载，请妥善保管", "gold", 5000);
     });
     $("#btn-key-copy").addEventListener("click", () => {
-      copyText(state.keyText || $("#key-text").value || "").then((ok) => {
+      copyText(state.keyText || $("#key-text").textContent || "").then((ok) => {
         toast(ok ? "密钥内容已复制" : "复制失败，请手动选择", ok ? "ok" : "err");
       });
     });
@@ -3307,10 +3351,12 @@
     $("#btn-discover").addEventListener("click", openDiscover);
     $("#btn-guide").addEventListener("click", openGuide);
     $("#btn-banner-activate").addEventListener("click", openSupreme);
-    $("#btn-tunnel-copy").addEventListener("click", () => {
-      const url = state.tunnelUrl || ($("#tunnel-link") && $("#tunnel-link").textContent) || "";
-      if (!url) return;
-      copyText(url).then((ok) => toast(ok ? "公网地址已复制" : "复制失败，请手动选择", ok ? "ok" : "err"));
+    $("#btn-tunnel-copy").addEventListener("click", copyPublicTunnel);
+    $$("[data-pt-copy]").forEach((btn) => {
+      btn.addEventListener("click", copyPublicTunnel);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshTunnel();
     });
 
     $("#join-form").addEventListener("submit", joinRoomSubmit);
@@ -3568,7 +3614,7 @@
     }
     renderServerInfo();
     applyTunnel(state.meta.tunnel);
-    setInterval(refreshTunnel, 20000);
+    setInterval(refreshTunnel, 5000);
     if (state.meta.setup_required) {
       showScreen("setup");
       state.booted = true;

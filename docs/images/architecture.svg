@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1040" viewBox="0 0 1200 1040" role="img" aria-labelledby="title desc">
   <title id="title">IPNexus architecture</title>
-  <desc id="desc">Browsers connect over HTTP and Server-Sent Events to one Python server. Messages are encrypted before being stored in SQLite; the vault holds wrapped keys. Uploaded files are streamed to disk and served with Range support. A portable supreme key file activates owner-only powers for eight hours. LAN discovery uses UDP broadcast 39001.</desc>
+  <desc id="desc">Browsers connect over HTTP and Server-Sent Events to one Python server. Messages are encrypted before being stored in SQLite; the vault holds wrapped keys. Uploaded files are streamed to disk and served with Range support. A portable supreme key file activates owner-only powers for eight hours. Only that activated owner can open the optional public tunnel; its URL is published to every screen through the public /api/meta endpoint. LAN discovery uses UDP broadcast 39001.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#07101d"/>
@@ -20,9 +20,9 @@
       <path d="M0,0 L10,5 L0,10 z" fill="#4adeca"/>
     </marker>
   </defs>
-  <rect width="1200" height="820" fill="url(#bg)"/>
-  <text x="60" y="62" fill="#e8f1ff" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700">IPNexus architecture</text>
-  <text x="60" y="92" fill="#8aa0ba" font-family="Segoe UI, Arial, sans-serif" font-size="15">One self-hosted Python process, one SQLite database, a key vault, streamed files, any modern browser.</text>
+  <rect width="1200" height="1040" fill="url(#bg)"/>
+  <text x="60" y="62" fill="#e8f1ff" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700">IPNexus 1.1.0 architecture</text>
+  <text x="60" y="92" fill="#8aa0ba" font-family="Segoe UI, Arial, sans-serif" font-size="15">One self-hosted Python process, one SQLite database, a key vault, streamed files, and an owner-gated public tunnel.</text>
 
   <!-- clients -->
   <g font-family="Segoe UI, Arial, sans-serif">
@@ -138,11 +138,34 @@
     <text x="346" y="202" fill="#8aa0ba">HTTP / SSE</text>
     <text x="346" y="382" fill="#8aa0ba">HTTP / SSE</text>
     <text x="285" y="500" fill="#8aa0ba">UDP 39001</text>
-    <text x="810" y="294" fill="#8aa0ba">SQL</text>
+    <text x="800" y="252" fill="#8aa0ba">SQL</text>
     <text x="810" y="714" fill="#8aa0ba">disk</text>
     <text x="801" y="590" fill="#7fc9bf">keys</text>
   </g>
 
-  <text x="60" y="772" fill="#5f7b98" font-family="Segoe UI, Arial, sans-serif" font-size="12">Private by default: no public tunnel, no third-party service,</text>
-  <text x="60" y="792" fill="#5f7b98" font-family="Segoe UI, Arial, sans-serif" font-size="12">no external assets. See SECURITY.md for the exact threat model.</text>
+  <!-- owner-only public tunnel -->
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <rect x="60" y="824" width="1085" height="142" rx="20" fill="#0b1726" stroke="#8c7130"/>
+    <text x="84" y="856" fill="#f0d58a" font-size="17" font-weight="700">Owner-only public tunnel (off by default)</text>
+    <text x="84" y="880" fill="#c7b487" font-size="12">An ordinary account, a room creator, or an owner session without the key receives 403.</text>
+
+    <rect x="84" y="896" width="300" height="50" rx="12" fill="#1a170c" stroke="#6f5a26"/>
+    <text x="100" y="917" fill="#f0d58a" font-size="13" font-weight="600">Owner + keys/supreme.key</text>
+    <text x="100" y="936" fill="#c7b487" font-size="11">8-hour supreme session, rechecked every call</text>
+
+    <rect x="420" y="896" width="335" height="50" rx="12" fill="#0d1c2e" stroke="#315579"/>
+    <text x="436" y="917" fill="#8ff0e3" font-size="13" font-weight="600">Python server starts cloudflared</text>
+    <text x="436" y="936" fill="#8aa0ba" font-size="11">No CLI start; watchdog closes on lock, logout, expiry, or stop</text>
+
+    <rect x="791" y="896" width="330" height="50" rx="12" fill="#0a1a1c" stroke="#2d6f68"/>
+    <text x="807" y="917" fill="#8ff0e3" font-size="13" font-weight="600">Random *.trycloudflare.com URL</text>
+    <text x="807" y="936" fill="#7fc9bf" font-size="11">Published by public /api/meta to every screen within 5 s</text>
+
+    <path d="M384 921 L412 921" stroke="#e7c76b" stroke-width="2.2" fill="none" marker-end="url(#arrowGold)"/>
+    <path d="M755 921 L783 921" stroke="#4adeca" stroke-width="2.2" fill="none" marker-end="url(#arrowGreen)"/>
+    <text x="84" y="964" fill="#8aa0ba" font-size="11">When the tunnel is off, every screen explicitly shows the not-open / LAN-only state.</text>
+  </g>
+
+  <text x="60" y="994" fill="#5f7b98" font-family="Segoe UI, Arial, sans-serif" font-size="12">Private by default: no tunnel until the keyed owner opens it, no third-party service,</text>
+  <text x="60" y="1014" fill="#5f7b98" font-family="Segoe UI, Arial, sans-serif" font-size="12">no external assets. See SECURITY.md for the exact threat model.</text>
 </svg>

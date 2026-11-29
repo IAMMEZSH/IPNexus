@@ -840,7 +840,7 @@ Basic runtime probe for any host:
 curl -s http://127.0.0.1:8765/api/meta
 ```
 
-Expected JSON fields include `"app": "IPNexus"`, `"version": "1.0.0"`, and `"setup_required"`.
+Expected JSON fields include `"app": "IPNexus"`, `"version": "1.1.0"`, and `"setup_required"`.
 
 Syntax checks:
 

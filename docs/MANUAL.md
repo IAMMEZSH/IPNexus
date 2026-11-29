@@ -1,6 +1,6 @@
 # IPNexus User Manual
 
-This is the complete operating manual for IPNexus 1.0.0. It assumes no prior knowledge of Python, SQLite, HTTP, or networking. Commands for each operating system are in [PLATFORMS.md](PLATFORMS.md).
+This is the complete operating manual for IPNexus 1.1.0. It assumes no prior knowledge of Python, SQLite, HTTP, or networking. Commands for each operating system are in [PLATFORMS.md](PLATFORMS.md).
 
 All documentation is in English. The product interface is a single-page web application; buttons are described by function, position, and effect rather than by a specific translation.
 
@@ -1222,10 +1222,10 @@ The tunnel is always opt-in and restricted:
 - the server never starts it automatically;
 - the server never downloads `cloudflared`;
 - only the owner account with an active supreme session (imported `keys/supreme.key`) can start or stop it;
-- normal users, room creators, and anonymous visitors receive `403` from the API and never see the controls;
-- while it is off, IPNexus is LAN-only;
-- while it is on, the random address works from any network, including cellular data;
-- when it stops, the address stops working and disappears from the UI.
+- normal users, room creators, and anonymous visitors receive `403` from the start/stop API and never see the controls, but they **do see the published address while it is active**;
+- while it is off, IPNexus is LAN-only and every screen displays the tunnel-not-open state;
+- while it is on, the random address works from any network, including cellular data, and is shown on the setup, sign-in, and in-app screens to everyone;
+- when it stops, the address stops working and every screen returns to the tunnel-not-open state.
 
 ### 27.2 Install cloudflared
 
@@ -1249,7 +1249,7 @@ The server finds `cloudflared` on `PATH`, in the project directory, in `tools/`,
 1. Sign in with the owner account.
 2. Open the **Supreme** panel and import `keys/supreme.key` (8-hour activation).
 3. In the same panel, press **Open public tunnel**. The server itself launches cloudflared and waits up to 30 seconds for the address.
-4. When the address is ready it appears in the panel, in the top banner, and in `data/tunnel.json`.
+4. When the address is ready it appears in the panel, in the top banner, on the setup and sign-in pages, and in `data/tunnel.json`. Every connected browser polls `/api/meta` every five seconds, so all users see the published address shortly after it opens.
 
 There is **no command-line start**. Running `python tunnel.py` without flags prints instructions and exits; this is deliberate so no ordinary account or casual script can open a public ingress.
 
@@ -1273,12 +1273,14 @@ python tunnel.py --stop
 ### 27.4 What the address means
 
 - It is public: anyone who knows it can load the login and registration page.
+- The active address is published to **every visitor in the project**, including people who have not signed in. This is a deliberate requirement: when the tunnel is on, nobody has to ask the owner for the address.
+- When the tunnel is off, the same UI displays **Public tunnel: not open / LAN only**; it never leaves the state ambiguous.
 - It is random and changes on every start; it is not a stable hostname.
 - Registration, login, setup, and message sending keep all existing rate limits.
 - The first-run setup code is still required; an exposed setup page is not an open owner account.
 - Supreme powers still require `keys/supreme.key`; the tunnel does not change authority.
 - The quick tunnel terminates TLS at Cloudflare, so the browser uses HTTPS. Cloudflare can see traffic metadata and, by definition, forwards plaintext HTTP to your local server.
-- Do not post the address in public places while it is active.
+- Close the tunnel when you no longer need it; while it is open, the address is exposed by design.
 
 ### 27.5 When to use something else
 
@@ -1301,7 +1303,7 @@ A quick tunnel is for temporary personal access, not a production hosting platfo
 | `403 not_owner` or `403 supreme` | Only the owner account with active supreme powers can open the tunnel. Import the key file first. |
 | URL returns 502 | IPNexus is not running on the chosen port, or the port is wrong. |
 | URL worked, then stopped | The supreme session was locked, logged out, expired, the server stopped, or cloudflared exited. Start it again; the address changes. |
-| UI banner not showing | The server checks `data/tunnel.json` freshness (30 seconds). Refresh the page or wait for the 20-second poll. |
+| UI banner not showing | The server checks `data/tunnel.json` freshness (30 seconds). The browser polls every five seconds; refresh the page or wait for the next poll. When the tunnel is off, the banner and the public status blocks display the tunnel-not-open state instead. |
 | Tunnel starts but phone cannot log in | The page is reachable; check credentials, rate limits, and cookies. The tunnel does not bypass authentication. |
 
 ---

@@ -1,6 +1,6 @@
 # HTTP API Reference
 
-IPNexus 1.0.0 exposes a small JSON API used by its own browser client. The API is stable enough for scripts and diagnostics, but it is not a public federation protocol. All endpoints are same-origin and require the session cookie issued at login.
+IPNexus 1.1.0 exposes a small JSON API used by its own browser client. The API is stable enough for scripts and diagnostics, but it is not a public federation protocol. All endpoints are same-origin and require the session cookie issued at login.
 
 Base URL examples:
 
@@ -47,7 +47,7 @@ Public. Returns application metadata.
 ```json
 {
   "app": "IPNexus",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "setup_required": false,
   "lan_urls": ["http://192.168.1.20:8765"],
   "tunnel": {
@@ -68,7 +68,7 @@ Public. Returns application metadata.
 
 `setup_required` is `true` only before the owner account exists. `max_file_bytes` is `null` because the application does not cap file size; the practical limit is free disk space minus the 64 MiB reserve.
 
-`tunnel` reflects the optional Cloudflare quick tunnel. `active` becomes `true` only while the server-managed tunnel is running and its heartbeat in `data/tunnel.json` is fresh (30 seconds). `url` is the random `https://*.trycloudflare.com` address or `null`. The tunnel can be started only by the owner with active supreme powers through `POST /api/tunnel/start`; there is no CLI start. A stale, malformed, or unmanaged file is reported as inactive.
+`tunnel` reflects the optional Cloudflare quick tunnel. `active` becomes `true` only while the server-managed tunnel is running and its heartbeat in `data/tunnel.json` is fresh (30 seconds). `url` is the random `https://*.trycloudflare.com` address or `null`. **This endpoint is public:** while a tunnel is active, the URL is returned to every visitor, including unauthenticated callers, because the UI must publish it on the sign-in, setup, and in-app screens. When no tunnel is active, `active` is `false` and `url` is `null`, and the UI displays the tunnel-not-open state. The tunnel can be started only by the owner with active supreme powers through `POST /api/tunnel/start`; there is no CLI start. A stale, malformed, or unmanaged file is reported as inactive.
 
 ### `GET /api/me`
 
@@ -630,7 +630,7 @@ Requires a session. Opens a short UDP broadcast on port 39001 and collects repli
 ```json
 {
   "servers": [
-    {"ip": "192.168.1.20", "port": 8765, "name": "IPNexus", "version": "1.0.0", "url": "http://192.168.1.20:8765"}
+    {"ip": "192.168.1.20", "port": 8765, "name": "IPNexus", "version": "1.1.0", "url": "http://192.168.1.20:8765"}
   ]
 }
 ```
@@ -689,7 +689,7 @@ Returns aggregate server counts and security status:
 ```json
 {
   "app": "IPNexus",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "uptime": 3600,
   "server_time": 1760000000,
   "client_ip": "192.168.1.30",
