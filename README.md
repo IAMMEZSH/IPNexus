@@ -13,36 +13,9 @@ IPNexus lets two or more devices talk to each other through a server you control
 
 The server is intentionally small: Python 3.9+ standard library only, one SQLite database, HTTP + Server-Sent Events (SSE), and a static single-page frontend. It runs on Windows, Linux, macOS, Android (Termux), and iOS (iSH). The browser client runs on any modern desktop or mobile browser. Message text is encrypted at rest with randomly generated data keys that rotate automatically; file bytes are streamed directly and are not buffered in memory.
 
-> **Private-network first.** IPNexus is LAN-only by default and never opens a public ingress automatically. The optional Cloudflare quick tunnel can be opened **only** by the owner account after importing `keys/supreme.key`; every other account is rejected by the server. Chatting across the internet otherwise requires a server that is genuinely reachable (public IP / VPS / port forwarding / your own reverse proxy). There is no NAT traversal.
+> **Private-network first.** IPNexus is LAN-only by default and never opens a public ingress automatically. The optional Cloudflare quick tunnel can be opened **only** by the owner account after importing `keys/owner.tsowner`; every other account is rejected by the server. Chatting across the internet otherwise requires a server that is genuinely reachable (public IP / VPS / port forwarding / your own reverse proxy). There is no NAT traversal.
 
 ---
-
-<!-- LEGAL-OWNERSHIP-NOTICE -->
-<p align="center">
-  <img src="docs/legal-ownership.svg" alt="Copyright and legal ownership notice / 版权与法律声明" width="100%">
-</p>
-
-## Ownership and legal notice / 所有权与法律声明
-
-**Copyright © 2026 TENSAINT-73-936. All rights reserved.**
-**版权所有 © 2026 TENSAINT-73-936，保留一切权利。**
-
-TENSAINT-73-936 is the owner of the original source code, documentation, diagrams, screenshots, artwork and release packaging of the eight projects: **TenSaint73OS, IPNexus, CodeForge-AI, aether-os, wanjuan-ge, global-reading-room, geo-position-workstation and BATCAVE-OS**, except third-party components and public-domain material that remain subject to their own terms. Downloading, cloning, forking or using an official release does not transfer ownership.
-
-This project is distributed under the **MIT License** in [LICENSE](LICENSE). “All rights reserved” reserves all rights not expressly granted by that license or by mandatory law. Third-party components remain under their own licenses. Unauthorized cracking, circumvention of technical measures, removal or alteration of copyright/license notices, and representing an old, modified or mirrored build as an official release are prohibited and may violate the laws below. Modified or rebranded builds are not official and receive no support.
-
-**Jurisdictions / 适用法律**
-
-- **United States:** Copyright Act, **17 U.S.C. §§ 101, 106, 501, 512, 1201**; Lanham Act, **15 U.S.C. § 1125** for deceptive use of names/logos; **18 U.S.C. § 2319** where criminal copyright elements are met.
-- **United Kingdom:** **Copyright, Designs and Patents Act 1988** (CDPA 1988), including ss. 16–21, s. 296ZA and s. 107; **Trade Marks Act 1994**.
-- **China:** **《中华人民共和国著作权法》**（2020 年修正）、**《计算机软件保护条例》**、**《反不正当竞争法》**、**《民法典》**；刑法第 217、218 条在符合构成要件时适用。
-- **United Nations / international:** **UDHR (1948) Art. 27(2)**; **ICESCR (1966) Art. 15(1)(c)**; **Berne Convention (Paris Act 1971)**; **WIPO Copyright Treaty (1996)**, administered by WIPO, a UN specialized agency. The UDHR and ICESCR address State obligations and do not by themselves create a private cause of action.
-
-**Patents / 专利：** No patent is claimed or granted by this notice. “Patent” references are not a representation that a patent has been applied for or granted; if a patent is granted, it must be identified separately by jurisdiction and number. No patent license is granted.
-
-**Old versions / 旧版本：** releases published before 2026-11-29 were distributed under the MIT License. MIT permissions already granted for copies lawfully obtained cannot be revoked retroactively. Those versions are removed from official channels, unsupported, and must not be presented as current or official. This notice does not retroactively make MIT-permitted conduct infringing.
-
-Only the latest official release on GitHub (`IAMMEZSH/IPNexus`) and GitCode (`gcw_So3EkhfR/IPNexus`) is supported. See [LEGAL.md](LEGAL.md) for the full notice. This summary is informational, not legal advice; mandatory rights under local law remain unaffected.
 
 ## Contents
 
@@ -108,9 +81,9 @@ Only the latest official release on GitHub (`IAMMEZSH/IPNexus`) and GitCode (`gc
 
 ## Screenshots
 
-| First-run owner setup | Supreme key shown once |
+| First-run owner setup | Owner file (.tsowner) shown once |
 | --- | --- |
-| ![Owner setup](docs/screenshots/00-setup.png) | ![Supreme key](docs/screenshots/01-supreme-key.png) |
+| ![Owner setup](docs/screenshots/00-setup.png) | ![Owner file](docs/screenshots/01-owner-file.png) |
 
 | Lobby, rooms, and unread counts | File transfer in the chat timeline |
 | --- | --- |
@@ -138,7 +111,7 @@ Only the latest official release on GitHub (`IAMMEZSH/IPNexus`) and GitCode (`gc
 
 | Supreme panel with the owner-only tunnel control |
 | --- |
-| ![Supreme panel and tunnel control](docs/screenshots/13-supreme-tunnel.png) |
+| ![Supreme panel, tunnel control and owner-file rotation](docs/screenshots/13-supreme-tunnel.png) |
 
 The screenshots are captured from the running 1.1.0 application with an automated Edge/Playwright session. The mobile views use an iPhone 13 device profile. The public-tunnel example shows the deliberate product rule: once the owner opens the tunnel, the address is published on every screen, including sign-in and setup; when it is closed, every screen says the tunnel is not open. Labels inside the product UI are Chinese; this README and every file under `docs/` are written in English.
 
@@ -229,7 +202,7 @@ Open `http://127.0.0.1:8765` in Safari on the same device. iOS can suspend iSH w
 1. Open the local URL.
 2. Enter the setup code from `data/setup_code.txt`.
 3. Choose the owner username, display name, and password. A phone number is optional.
-4. The server generates `keys/supreme.key` and shows it once. **Download or copy it now.** The server stores only a SHA-256 hash of the key; it cannot recover a lost key.
+4. The server generates `keys/owner.tsowner` and shows it once. **Download or copy it now.** The server stores only a SHA-256 hash of the key; it cannot recover a lost key.
 5. After setup, the setup code is deleted. The owner account exists, but supreme powers are **not** active until the key is imported.
 
 ---
@@ -261,10 +234,10 @@ python3 tests/smoke_test.py
 
 It verifies exactly **79 checks** across the whole product, not a subset:
 
-- setup-code gating, owner creation, portable supreme key generation and hash-only storage;
+- setup-code gating, owner creation, portable .tsowner owner-file generation and hash-only storage;
 - registration, optional phone login alias, duplicate rejection, login failures, session logout;
 - public lobby, private room 6-digit number + 8-character password, wrong number/password rejection, membership persistence;
-- supreme key import, 8-hour activation, keyless owner rejection, locked-room bypass, owner immunity, kick/ban/unban, mute/unmute;
+- owner-file import, 8-hour activation, keyless owner rejection, locked-room bypass, owner immunity, kick/ban/unban, mute/unmute;
 - SSE delivery, message POST latency, exact text round-trip, history limits, and multiple readers;
 - manual key rotation, non-owner rejection, rotation SSE broadcast, at-rest ciphertext inspection, decryption after rotation, and an **external file read** triggering automatic rotation;
 - streamed file upload with exact size and SHA-256, encrypted file message row, membership enforcement, Range request (`206` + correct `Content-Range`), and download counter;
@@ -408,25 +381,26 @@ IPNexus 1.1.0 uses a dedicated field-encryption layer for message text. The desi
 - **Scope:** message text is encrypted at rest. Filenames, sizes, timestamps, usernames, room names, topics, sessions, and uploaded file bytes are not encrypted at rest. Transport remains HTTP unless you configure TLS. This is not end-to-end encryption: the running server must decrypt messages to display them.
 - **Loss behavior:** if `keys/vault.json` is lost or deleted while the server is stopped, new keys are generated and old ciphertext cannot be recovered. Back it up with `data/`.
 
-The gold owner key (`keys/supreme.key`) is separate and does **not** rotate automatically; rotating it would invalidate the owner's offline copy. The vault and the supreme key solve different problems.
+The gold owner file (`keys/owner.tsowner`) is separate from the vault. It does **not** rotate automatically, because every rotation replaces the owner's offline copy. The activated owner can rotate it manually from the Supreme panel: a brand-new 48-byte random key is generated, the previous file stops matching immediately, and every other owner session loses supreme authority. The vault and the owner file solve different problems.
 
 ---
 
-## Supreme administrator and the key file
+## Supreme administrator and the owner file
 
 IPNexus deliberately separates **account identity** from **supreme authority**.
 
 - The owner account is created during first-run setup.
-- The file `keys/supreme.key` is generated at that moment and shown once.
+- The file `keys/owner.tsowner` is generated at that moment and shown once.
 - The server stores only `SHA-256(key)` in its database. A copied database does not reveal the key.
-- To activate supreme powers, the owner imports the key file (file picker or paste). Activation lasts **8 hours** per import and can be locked immediately.
-- Without the key, knowing the owner username, password, and phone number is not enough. There is no environment variable, command-line switch, console command, or API bypass.
-- The key file is portable. It is not tied to a computer; it is tied to the owner account on that server installation.
-- Keep an offline backup. If the key file is lost and no backup exists, supreme powers cannot be restored.
+- To activate supreme powers, the owner imports the owner file (file picker or paste). Activation lasts **8 hours** per import and can be locked immediately.
+- Without the owner file, knowing the owner username, password, and phone number is not enough. There is no environment variable, command-line switch, console command, or API bypass.
+- The owner file is portable. It is not tied to a computer; it is tied to the owner account on that server installation.
+- Keep an offline backup. If the owner file is lost and no backup exists, supreme powers cannot be restored.
+- The owner can rotate the file from the Supreme panel at any time. Rotation generates a brand-new random key, invalidates every previous copy instantly, and shows the new file only once; download it before closing the panel.
 - The owner is immune to kick and mute. Server-side checks reject any attempt to moderate the owner.
 - The owner has an exclusive gold avatar frame in the UI.
 
-The key is a bearer secret. Anyone who obtains it and can log in as the owner can activate supreme powers. Protect it like a private key.
+The owner file is a bearer secret. Anyone who obtains it and can log in as the owner can activate supreme powers. Protect it like a private key.
 
 ---
 
@@ -440,7 +414,7 @@ The key is a bearer secret. Anyone who obtains it and can log in as the owner ca
 - Room passwords: PBKDF2 hashes, never returned after creation.
 - Message text at rest: HMAC-SHA256 CTR + Encrypt-then-MAC with random per-message nonces and key IDs; data keys wrapped in `keys/vault.json`.
 - Scheduled and file-access-triggered key rotation; old keys are retained only while still referenced by stored ciphertext.
-- Supreme key: only a SHA-256 hash is stored on disk; activation requires the original file.
+- Owner file: only a SHA-256 hash is stored on disk; activation requires the original file.
 - Owner immunity is enforced in the API, not only hidden in the UI.
 - Kicks create a per-room ban that survives new logins.
 - File uploads require room membership, stream to a `.part` file with a 64 MiB disk reserve, are fsynced, atomically renamed, and hashed with SHA-256.
@@ -479,13 +453,13 @@ data/
   security.log        Rotation and watcher events (generation, reason)
   server.log          Only when started by a launcher that redirects output
 keys/
-  supreme.key         Owner key file (plaintext bearer secret)
+  owner.tsowner       Owner file (plaintext bearer secret, portable .tsowner)
   vault.json          Master key + wrapped data keys for at-rest message encryption
 web/
   index.html, app.js, styles.css, future.css
 ```
 
-Back up the whole `data/` folder and both files under `keys/` while the server is stopped. The database without `vault.json` cannot decrypt message text; the database without `supreme.key` is fine for normal users but the owner loses supreme activation. Do not publish `data/`, `keys/`, `setup_code.txt`, `security.log`, or access logs to a repository.
+Back up the whole `data/` folder and both files under `keys/` while the server is stopped. The database without `vault.json` cannot decrypt message text; the database without `owner.tsowner` is fine for normal users but the owner loses supreme activation. Do not publish `data/`, `keys/`, `setup_code.txt`, `security.log`, or access logs to a repository.
 
 Upgrade by replacing `server.py`, `web/`, the launchers, and the docs while keeping `data/` and `keys/`. Database migrations are applied automatically at startup. Stop the server before copying the database. A copy of both `ipnexus.db` and `vault.json` made while running may be inconsistent; stop the server or use SQLite's online backup.
 
@@ -521,7 +495,7 @@ The quick tunnel terminates TLS at Cloudflare and forwards to your local server.
 
 ### Optional public tunnel (supreme administrator only)
 
-IPNexus stays LAN-only until the **supreme administrator** opens the tunnel. The server never starts it automatically, and there is **no command-line start**. The start and stop endpoints require the owner account **and** an active session that has imported `keys/supreme.key`; every other account receives `403`.
+IPNexus stays LAN-only until the **supreme administrator** opens the tunnel. The server never starts it automatically, and there is **no command-line start**. The start and stop endpoints require the owner account **and** an active session that has imported `keys/owner.tsowner`; every other account receives `403`.
 
 1. Install the `cloudflared` binary on the **server host**:
    - Windows: `winget install --id Cloudflare.cloudflared`
@@ -575,7 +549,7 @@ python tunnel.py --stop
 | iPhone cannot open the LAN URL | Use Safari, allow Local Network, disable VPN/Private Relay/proxy, check AP isolation, and verify the server is still running. |
 | Setup page does not appear | Open `http://127.0.0.1:<port>/` on the server itself; inspect `data/access.log`; check `data/setup_code.txt`. |
 | Setup code rejected | The code is single-use and changes only on a fresh install. Copy it exactly from `data/setup_code.txt`. |
-| Supreme import rejected | Use the original `keys/supreme.key` generated for this server and log in as the owner account. |
+| Supreme import rejected | Use the original `keys/owner.tsowner` generated for this server and log in as the owner account. |
 | "Supreme not active" banner | Import the key file; activation expires after 8 hours. |
 | Message does not arrive | Check the connection badge; SSE reconnects automatically after a network interruption. Confirm the account is still a member and not muted. |
 | Kicked user cannot rejoin | That is intentional: a kick creates a ban. The supreme administrator can unban from the moderation panel. |
@@ -618,7 +592,7 @@ IPNexus/
   LICENSE
 ```
 
-Private runtime folders (`data/`, `keys/`) are intentionally ignored by Git. Never commit the supreme key, the setup code, the database, or access logs.
+Private runtime folders (`data/`, `keys/`) are intentionally ignored by Git. Never commit the owner file, the setup code, the database, or access logs.
 
 ---
 

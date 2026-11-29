@@ -8,7 +8,7 @@ start. Only the IPNexus server may open it, and only after both conditions are
 true in the same session:
 
   1. the account is the owner account, and
-  2. the owner has imported keys/supreme.key and supreme powers are active.
+  2. the owner has imported keys/owner.tsowner and supreme powers are active.
 
 The server exposes POST /api/tunnel/start and POST /api/tunnel/stop; both
 re-check the session on every call. The web interface shows the controls only
@@ -441,7 +441,7 @@ def main():
     print("")
     print("Only the supreme administrator can open the public tunnel:")
     print("  1. Sign in to IPNexus with the owner account.")
-    print("  2. Import keys/supreme.key in the Supreme panel.")
+    print("  2. Import keys/owner.tsowner in the Supreme panel.")
     print("  3. Use 'Open public tunnel' in that panel.")
     print("")
     print("Diagnostics: python tunnel.py --status")

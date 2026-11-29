@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1040" viewBox="0 0 1200 1040" role="img" aria-labelledby="title desc">
   <title id="title">IPNexus architecture</title>
-  <desc id="desc">Browsers connect over HTTP and Server-Sent Events to one Python server. Messages are encrypted before being stored in SQLite; the vault holds wrapped keys. Uploaded files are streamed to disk and served with Range support. A portable supreme key file activates owner-only powers for eight hours. Only that activated owner can open the optional public tunnel; its URL is published to every screen through the public /api/meta endpoint. LAN discovery uses UDP broadcast 39001.</desc>
+  <desc id="desc">Browsers connect over HTTP and Server-Sent Events to one Python server. Messages are encrypted before being stored in SQLite; the vault holds wrapped keys. Uploaded files are streamed to disk and served with Range support. A portable owner file (.tsowner) activates owner-only powers for eight hours. Only that activated owner can open the optional public tunnel; its URL is published to every screen through the public /api/meta endpoint. LAN discovery uses UDP broadcast 39001.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#07101d"/>
@@ -113,10 +113,10 @@
     <text x="877" y="730" fill="#8aa0ba" font-size="13">SHA-256 stored in SQLite metadata</text>
   </g>
 
-  <!-- supreme key -->
+  <!-- owner file -->
   <g font-family="Segoe UI, Arial, sans-serif">
     <rect x="855" y="124" width="290" height="62" rx="14" fill="#1a170c" stroke="#8c7130"/>
-    <text x="877" y="148" fill="#f0d58a" font-size="14" font-weight="700">keys/supreme.key</text>
+    <text x="877" y="148" fill="#f0d58a" font-size="14" font-weight="700">keys/owner.tsowner</text>
     <text x="877" y="170" fill="#c7b487" font-size="12">Portable bearer secret; SHA-256 stored only</text>
   </g>
 
@@ -150,7 +150,7 @@
     <text x="84" y="880" fill="#c7b487" font-size="12">An ordinary account, a room creator, or an owner session without the key receives 403.</text>
 
     <rect x="84" y="896" width="300" height="50" rx="12" fill="#1a170c" stroke="#6f5a26"/>
-    <text x="100" y="917" fill="#f0d58a" font-size="13" font-weight="600">Owner + keys/supreme.key</text>
+    <text x="100" y="917" fill="#f0d58a" font-size="13" font-weight="600">Owner + keys/owner.tsowner</text>
     <text x="100" y="936" fill="#c7b487" font-size="11">8-hour supreme session, rechecked every call</text>
 
     <rect x="420" y="896" width="335" height="50" rx="12" fill="#0d1c2e" stroke="#315579"/>

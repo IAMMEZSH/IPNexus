@@ -10,7 +10,7 @@ IPNexus is a small self-hosted chat server. It is designed for a trusted private
 | --- | --- | --- |
 | User passwords | PBKDF2 hashes in `data/ipnexus.db` | Account takeover if a weak password is cracked |
 | Session tokens | SHA-256 hashes in the database; raw token in an HttpOnly cookie | Session hijack until expiry/logout |
-| Supreme key | `keys/supreme.key` (plaintext bearer secret); SHA-256 hash in settings | Full owner powers if the owner account can also be accessed |
+| Owner file | `keys/owner.tsowner` (plaintext bearer secret); SHA-256 hash in settings | Full owner powers if the owner account can also be accessed |
 | Room passwords | PBKDF2 hashes in the rooms table | Private room access |
 | Message text | `enc:v1:` ciphertext in SQLite, data keys in `keys/vault.json` | Privacy loss if the database and vault are both stolen |
 | File bytes | Plain files under `data/uploads/` | Anyone with the bytes can read the file |
@@ -25,7 +25,7 @@ IPNexus is a small self-hosted chat server. It is designed for a trusted private
 ```text
 [Browser] --HTTP/SSE--> [Python server] --> [SQLite file]
      |                        |
-     |                        +--> [keys/supreme.key]  owner activation
+     |                        +--> [keys/owner.tsowner]  owner activation
      |                        +--> [keys/vault.json]   at-rest message keys
      |                        +--> [data/uploads/]     plain file bytes
      |
@@ -35,7 +35,7 @@ IPNexus is a small self-hosted chat server. It is designed for a trusted private
 - The browser is untrusted input.
 - The LAN is not assumed to be safe; plain HTTP can be sniffed.
 - The server host is trusted. Anyone with file-level access to the host owns the installation.
-- The supreme key is a bearer secret. Possession is authority, subject to logging in as the owner.
+- The owner file is a bearer secret. Possession is authority, subject to logging in as the owner.
 - The vault master key is stored on the same host; at-rest encryption protects a stolen database that does not include the vault, not a compromised running host.
 - The optional quick tunnel is a **public ingress** while it runs. Cloudflare terminates TLS and forwards requests to the loopback server. It can be opened and closed only by the owner account with an active supreme session (imported key file); the API re-checks this on every call, the UI hides the controls from everyone else, and the tunnel closes automatically on lock, logout, supreme expiry, or server shutdown. The random URL is a capability to reach the login page, not an authentication bypass: sessions, rate limits, setup code, and supreme-key checks still apply. When the tunnel is off, no ingress exists.
 
@@ -62,7 +62,7 @@ IPNexus is a small self-hosted chat server. It is designed for a trusted private
 
 ### 3.3 Supreme authority
 
-- Setup creates `keys/supreme.key` and stores only its SHA-256 hash.
+- Setup creates `keys/owner.tsowner` and stores only its SHA-256 hash.
 - Import compares hashes with `hmac.compare_digest`.
 - Activation is stored as `supreme_until` on the session, limited to 8 hours.
 - The server checks `is_owner`, active `supreme_until`, and target identity on every moderation call.
@@ -122,7 +122,7 @@ Per-IP limits are applied to:
 - room joins,
 - room creation,
 - message sends,
-- supreme key imports,
+- owner-file imports,
 - toolbox port checks,
 - toolbox speed-test uploads and downloads.
 
@@ -130,7 +130,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 
 ### 3.9 Supreme-only public tunnel
 
-- `POST /api/tunnel/start` and `POST /api/tunnel/stop` require a valid session for the owner account **and** active supreme authority (`supreme_until > now`, granted only by importing `keys/supreme.key`). Anonymous users get `401`; normal users and room creators get `403`.
+- `POST /api/tunnel/start` and `POST /api/tunnel/stop` require a valid session for the owner account **and** active supreme authority (`supreme_until > now`, granted only by importing `keys/owner.tsowner`). Anonymous users get `401`; normal users and room creators get `403`.
 - The web controls are rendered only inside the Supreme panel when both conditions are true. Hiding the UI is cosmetic; the server check is authoritative and runs on every call.
 - There is no command-line start. `tunnel.py` refuses to open a tunnel and only reports status or performs a local emergency stop.
 - The tunnel closes automatically when the owner locks supreme powers, logs out, loses the last active supreme session, the 8-hour activation expires (watchdog, about 10 seconds), or the server exits. The child cloudflared process is terminated, not left as an orphan.
@@ -146,10 +146,10 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 2. **No end-to-end encryption.** The server can read messages.
 3. **No SMS verification.** A phone number is only a login alias.
 4. **No account recovery.** Forgetting a password locks the account out. Plan accordingly.
-5. **Bearer key.** A leaked `supreme.key` plus owner access is full compromise. There is no second factor.
+5. **Bearer key.** A leaked `owner.tsowner` plus owner access is full compromise. There is no second factor. The activated owner can rotate the file from the Supreme panel; rotation issues a new random key and makes every previous copy useless immediately.
 6. **No CSRF token.** The application relies on `SameSite=Lax`, JSON content types, and origin checks. This is reasonable for this small app but is not a formal anti-CSRF framework.
 7. **No audit trail for moderation.** The access log records requests, not who muted whom in a human-readable audit table.
-8. **Partial encryption at rest only.** Message text is encrypted, but file bytes, filenames, usernames, room names/topics, logs, the vault, and the supreme key are plaintext on the host.
+8. **Partial encryption at rest only.** Message text is encrypted, but file bytes, filenames, usernames, room names/topics, logs, the vault, and the owner file are plaintext on the host.
 9. **Custom crypto composition.** The keystream/MAC construction is implemented with the standard library and tested against known behavior, but it is not a formally audited AEAD library. Do not treat it as equivalent to age, libsodium, or TLS.
 10. **Watcher is best-effort.** Reads may not be observed on Windows volumes with last-access updates disabled. Writes/additions/removals and scheduled rotation still work. It is not an access-control boundary.
 11. **Single process.** In-memory rate limits and presence are not shared across multiple server instances.
@@ -170,7 +170,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 - [ ] No router port forwarding.
 - [ ] Optional tunnel is off: `python tunnel.py --status` reports `Tunnel: OFF`. Only the owner with active supreme powers can open it. While it is on, the random address is intentionally published to every visitor in the UI; close it when finished.
 - [ ] Owner password is unique and long.
-- [ ] `keys/supreme.key` backed up offline.
+- [ ] `keys/owner.tsowner` backed up offline.
 - [ ] `keys/vault.json` backed up with the database; without it, message text is unrecoverable.
 - [ ] `data/` including `uploads/` backed up separately.
 - [ ] Untrusted guests are on a separate isolated network.
@@ -183,7 +183,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 - [ ] Reverse proxy rate limits and request size limits.
 - [ ] Firewall allow-list or VPN where possible.
 - [ ] Strong owner password; no reuse.
-- [ ] Supreme key kept offline except when activating.
+- [ ] Owner file kept offline except when activating.
 - [ ] Backups protected with disk encryption.
 - [ ] Log monitoring and disk-space alerts.
 - [ ] A plan for abuse reports and account removal.
@@ -200,25 +200,25 @@ For the optional quick tunnel specifically:
 
 ## 6. Threat scenarios
 
-### Stolen owner password, no key
+### Stolen owner password, no owner file
 
 The attacker can log in as the owner but cannot activate supreme powers, cannot bypass room locks, and cannot kick or mute. The owner may still be able to reset room passwords for rooms they created, because that is a creator permission bound to the account. Treat the owner account as sensitive even without the key.
 
-### Stolen key, no owner password
+### Stolen owner file, no owner password
 
 The key alone activates nothing. The attacker needs an owner session. This is why the key is not a replacement for a strong password.
 
-### Stolen database, no vault and no supreme key
+### Stolen database, no vault and no owner file
 
-Passwords are PBKDF2 hashes; sessions are hashed; the supreme key is only a hash. The attacker can attempt offline password cracking. Message text is ciphertext without `keys/vault.json`; metadata (who, when, room, filenames, sizes) is still readable. They cannot recover the supreme key from the hash.
+Passwords are PBKDF2 hashes; sessions are hashed; the owner file is only a hash. The attacker can attempt offline password cracking. Message text is ciphertext without `keys/vault.json`; metadata (who, when, room, filenames, sizes) is still readable. They cannot recover the owner file from the hash.
 
-### Stolen database and vault, no supreme key
+### Stolen database and vault, no owner file
 
 The attacker can decrypt retained message text offline. They cannot use the vault to become owner or activate supreme powers. Treat this as a message-history breach and rotate the vault only if you accept losing old history; manual rotation keeps referenced keys, so it does not erase history by itself.
 
-### Stolen database, vault, and supreme key
+### Stolen database, vault, and owner file
 
-Full compromise of that installation. Rotate the supreme key by creating a fresh installation and migrating deliberately, or accept that the stolen key remains valid. The v1.1.0 vault rotates automatically, but the supreme key does not.
+Full compromise of that installation. If the owner file leaked, rotate it from the Supreme panel: a brand-new random key is issued and every previous copy stops matching immediately. If the whole host is compromised, rebuild the installation and migrate deliberately. The vault rotates automatically; the owner file rotates only on your command.
 
 ### Malicious room member
 
@@ -263,7 +263,7 @@ If you need retention controls, add a scheduled SQLite cleanup appropriate for y
 - Use WireGuard/Tailscale instead of exposing a port.
 - Run under a dedicated OS user with read-only access to everything except `data/` and `keys/`.
 - Use full-disk encryption for the host and backups.
-- Rotate the supreme key by creating a fresh installation and migrating users deliberately.
+- Rotate the owner file from the Supreme panel; rebuild the installation if the whole host was compromised.
 - Add an audit table for moderation actions.
 - Add TOTP as a second factor for the owner.
 

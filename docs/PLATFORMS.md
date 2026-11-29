@@ -595,7 +595,7 @@ Options:
 ```text
 --port 8765          HTTP port
 --data-dir PATH      SQLite, logs, setup code
---keys-dir PATH      supreme.key
+--keys-dir PATH      owner.tsowner
 --no-browser         do not open a browser on start
 --cert FILE          TLS certificate (PEM)
 --key FILE           TLS private key (PEM)
@@ -716,7 +716,7 @@ For a private room, give them:
 - the 6-digit room number,
 - the room password.
 
-Both are required. Never give them `keys/supreme.key` or your owner password.
+Both are required. Never give them `keys/owner.tsowner` or your owner password.
 
 For access across networks without port forwarding, the supreme administrator can open the optional quick tunnel described in section 11 and share the random `https://*.trycloudflare.com` address while it is running.
 
@@ -724,7 +724,7 @@ For access across networks without port forwarding, the supreme administrator ca
 
 ## 11. Optional public tunnel per platform
 
-The tunnel is never started automatically, and **only the supreme administrator can open it**. Install `cloudflared` on the server host, then sign in with the owner account, import `keys/supreme.key`, and press **Open public tunnel** in the Supreme panel. Every other account receives `403`; there is no CLI start. The address is random and changes on every start.
+The tunnel is never started automatically, and **only the supreme administrator can open it**. Install `cloudflared` on the server host, then sign in with the owner account, import `keys/owner.tsowner`, and press **Open public tunnel** in the Supreme panel. Every other account receives `403`; there is no CLI start. The address is random and changes on every start.
 
 Common rules:
 

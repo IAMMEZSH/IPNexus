@@ -69,7 +69,7 @@ The project is designed around three ideas:
 | Membership | The server's record that an account belongs to a room. It is stored per account and survives logout/login. |
 | Ban | A per-room block created by a kick. The user cannot rejoin until a supreme administrator unbans them. |
 | Mute | A per-room restriction that prevents sending messages until a timestamp, or permanently. |
-| Supreme key | `keys/supreme.key`. A portable bearer file that activates owner-only powers for 8 hours. |
+| Owner file | `keys/owner.tsowner`. A portable `.tsowner` bearer file that activates owner-only powers for 8 hours. |
 | Setup code | A one-time code in `data/setup_code.txt` used only to create the first owner. |
 | SSE | Server-Sent Events. A one-way HTTP stream the browser keeps open so the server can push events immediately. |
 
@@ -127,7 +127,7 @@ The first page asks for a setup code. Open `data/setup_code.txt` in a text edito
 IPNexus first-run setup code: ABCD-EFGH
 ```
 
-The code is case-insensitive and is deleted after a successful setup. It is not the supreme key.
+The code is case-insensitive and is deleted after a successful setup. It is not the owner file.
 
 ### 4.3 Create the owner
 
@@ -141,7 +141,7 @@ Fill in:
 On success, the server:
 
 1. creates the owner account,
-2. writes `keys/supreme.key`,
+2. writes `keys/owner.tsowner`,
 3. displays the key content once,
 4. deletes the setup code,
 5. marks setup as complete.
@@ -177,7 +177,7 @@ There is no recovery API and no hidden master password. This is intentional.
 2. Wait for the console to print the URL and port.
 3. Open `http://127.0.0.1:8765` on the server, or `http://<LAN-IP>:8765` from another device.
 4. Log in.
-5. If you need supreme powers, import `keys/supreme.key`; activation lasts 8 hours.
+5. If you need supreme powers, import `keys/owner.tsowner`; activation lasts 8 hours.
 
 The database and memberships persist between starts. Messages persist. Sessions last up to 30 days unless the password is changed, the user logs out, or the session expires.
 
@@ -407,7 +407,7 @@ When the key is not imported or has expired:
 
 1. Log in as the owner.
 2. Open the supreme panel (warning banner or account area).
-3. Choose the key file `keys/supreme.key`, or paste its text.
+3. Choose the key file `keys/owner.tsowner`, or paste its text.
 4. Press **Import and activate**.
 
 The server compares the SHA-256 of the submitted content with the stored hash using a constant-time comparison. A mismatch activates nothing.
@@ -426,10 +426,10 @@ The key file is portable across machines for the same server installation, but i
 
 The server keeps:
 
-- `keys/supreme.key` — the plaintext bearer file,
+- `keys/owner.tsowner` — the plaintext bearer file,
 - `SHA-256(key)` in the `settings` table.
 
-The key is not stored in the user table in plaintext. The database alone is not enough to reconstruct the key. However, anyone with read access to `keys/supreme.key` can activate supreme powers if they can log in as the owner. Protect the file.
+The key is not stored in the user table in plaintext. The database alone is not enough to reconstruct the key. However, anyone with read access to `keys/owner.tsowner` can activate supreme powers if they can log in as the owner. Protect the file.
 
 ### 11.5 Owner immunity
 
@@ -685,7 +685,7 @@ Passwords and session cookies are sent in clear text over plain HTTP. A public d
 | `data/access.log` | Per-request access log |
 | `data/security.log` | Key generation changes and watcher events |
 | `data/uploads/` | Uploaded file bodies under random storage names |
-| `keys/supreme.key` | Owner bearer key |
+| `keys/owner.tsowner` | Owner bearer key |
 | `keys/vault.json` | Master key and wrapped data keys for at-rest message encryption |
 | `web/` | Static frontend (`index.html`, `app.js`, `styles.css`, `future.css`) |
 | `server.py` | Server code |
@@ -708,7 +708,7 @@ Use SQLite's online backup:
 python3 -c "import sqlite3; s=sqlite3.connect('data/ipnexus.db'); d=sqlite3.connect('data/backup.db'); s.backup(d); d.close(); s.close()"
 ```
 
-Then back up `data/backup.db`, `data/uploads/`, `keys/supreme.key`, and `keys/vault.json`. The database snapshot does not include uploaded file bodies, and encrypted message text cannot be read without the vault file. The vault file is written atomically, but copy it only after the backup query completes so its key generation is at least as new as the database snapshot.
+Then back up `data/backup.db`, `data/uploads/`, `keys/owner.tsowner`, and `keys/vault.json`. The database snapshot does not include uploaded file bodies, and encrypted message text cannot be read without the vault file. The vault file is written atomically, but copy it only after the backup query completes so its key generation is at least as new as the database snapshot.
 
 ### 17.4 Restore
 
@@ -718,7 +718,7 @@ Then back up `data/backup.db`, `data/uploads/`, `keys/supreme.key`, and `keys/va
 4. Start the server.
 5. Verify `/api/meta`, login, and a test message.
 
-If the key is missing but the database is intact, the owner account still exists; supreme powers require a key whose SHA-256 matches the stored hash. A backup that excludes `keys/supreme.key` is incomplete for owner recovery.
+If the key is missing but the database is intact, the owner account still exists; supreme powers require a key whose SHA-256 matches the stored hash. A backup that excludes `keys/owner.tsowner` is incomplete for owner recovery.
 
 If `keys/vault.json` is missing, the server starts with a new vault and previously encrypted message text becomes permanently unreadable (a clear unreadable-message marker). A backup that excludes the vault is incomplete for message history. Uploaded files do not depend on the vault.
 
@@ -764,7 +764,7 @@ This is destructive from the application's point of view. There is no in-app "re
 
 - Passwords are hashed with PBKDF2-HMAC-SHA256 and a random salt.
 - Session tokens are random and stored as hashes.
-- The supreme key is stored as a hash; the plaintext key exists only in `keys/supreme.key` and in the owner's import request.
+- The owner file's key is stored as a hash; the plaintext exists only in `keys/owner.tsowner` and in the owner's import request.
 - Room passwords are hashed.
 - Message text is encrypted at rest with per-message keys and an Encrypt-then-MAC tag.
 - Data keys rotate every 180–420 seconds and when project files are read, copied/opened, modified, added, or removed.
@@ -779,8 +779,8 @@ This is destructive from the application's point of view. There is no in-app "re
 - The server operator can read messages while the server is running, and holds the vault master key.
 - A stolen database plus `keys/vault.json` exposes message text; a stolen database alone does not.
 - Uploaded file bodies, filenames, room names, topics, usernames, sizes, and timestamps are not encrypted at rest.
-- A stolen owner password plus a stolen supreme key gives full control.
-- A stolen supreme key file alone does nothing without an owner session.
+- A stolen owner password plus a stolen owner file gives full control.
+- A stolen owner file alone does nothing without an owner session.
 - Phone numbers are self-asserted and unverified.
 - There is no account recovery, no 2FA, and no human-readable audit log beyond HTTP access and rotation logs.
 
@@ -788,7 +788,7 @@ This is destructive from the application's point of view. There is no in-app "re
 
 - LAN only, trusted Wi-Fi, WPA2/WPA3.
 - Do not reuse your owner password anywhere else.
-- Keep `keys/supreme.key` offline when not in use.
+- Keep `keys/owner.tsowner` offline when not in use.
 - Back up `data/` and `keys/` separately.
 - If internet-facing: TLS, reverse proxy, strong passwords, firewall allow-list, and monitoring.
 - Do not publish `data/`, `keys/`, setup codes, access logs, or database backups.
@@ -829,12 +829,12 @@ Check in this order:
 - The setup code is in `data/setup_code.txt`.
 - It is deleted after setup; there is no "show setup code" API.
 - If you lost it before setup, stop the server, move `data/` aside, and start again (this creates a new empty installation).
-- The setup code is not the supreme key.
+- The setup code is not the owner file.
 
 ### 19.4 Supreme import problems
 
 - Confirm you are logged in as the owner.
-- Confirm the file is the `supreme.key` from this installation, not another server.
+- Confirm the file is the `owner.tsowner` from this installation, not another server.
 - Paste the complete file content, including the header and footer lines shown in the file.
 - A bad key returns `bad_key`; nothing is activated.
 - After 8 hours, import again. The key does not expire, the activation does.
@@ -1198,7 +1198,7 @@ Rotation keeps old data keys that are still referenced by at least one message. 
 ### 26.5 What rotation does not do
 
 - It does not re-encrypt existing messages. Old rows stay encrypted with their original key id and key, as long as that key is retained.
-- It does not rotate `keys/supreme.key`. That key is an offline bearer secret for owner activation and must remain stable.
+- It does not rotate `keys/owner.tsowner` automatically. That file is an offline bearer secret for owner activation and must remain stable between manual rotations. The activated owner can rotate it from the Supreme panel; each rotation issues a brand-new random key, invalidates every previous copy, and is shown only once.
 - It does not encrypt uploaded file bytes, filenames, usernames, room names, topics, or metadata.
 - It does not protect against a host compromise while the server is running; the vault is readable by the server process.
 - It does not replace TLS. HTTP traffic is still plaintext.
@@ -1221,7 +1221,7 @@ The tunnel is always opt-in and restricted:
 
 - the server never starts it automatically;
 - the server never downloads `cloudflared`;
-- only the owner account with an active supreme session (imported `keys/supreme.key`) can start or stop it;
+- only the owner account with an active supreme session (imported `keys/owner.tsowner`) can start or stop it;
 - normal users, room creators, and anonymous visitors receive `403` from the start/stop API and never see the controls, but they **do see the published address while it is active**;
 - while it is off, IPNexus is LAN-only and every screen displays the tunnel-not-open state;
 - while it is on, the random address works from any network, including cellular data, and is shown on the setup, sign-in, and in-app screens to everyone;
@@ -1247,7 +1247,7 @@ The server finds `cloudflared` on `PATH`, in the project directory, in `tools/`,
 ### 27.3 Start and stop
 
 1. Sign in with the owner account.
-2. Open the **Supreme** panel and import `keys/supreme.key` (8-hour activation).
+2. Open the **Supreme** panel and import `keys/owner.tsowner` (8-hour activation).
 3. In the same panel, press **Open public tunnel**. The server itself launches cloudflared and waits up to 30 seconds for the address.
 4. When the address is ready it appears in the panel, in the top banner, on the setup and sign-in pages, and in `data/tunnel.json`. Every connected browser polls `/api/meta` every five seconds, so all users see the published address shortly after it opens.
 
@@ -1278,7 +1278,7 @@ python tunnel.py --stop
 - It is random and changes on every start; it is not a stable hostname.
 - Registration, login, setup, and message sending keep all existing rate limits.
 - The first-run setup code is still required; an exposed setup page is not an open owner account.
-- Supreme powers still require `keys/supreme.key`; the tunnel does not change authority.
+- Supreme powers still require `keys/owner.tsowner`; the tunnel does not change authority.
 - The quick tunnel terminates TLS at Cloudflare, so the browser uses HTTPS. Cloudflare can see traffic metadata and, by definition, forwards plaintext HTTP to your local server.
 - Close the tunnel when you no longer need it; while it is open, the address is exposed by design.
 
@@ -1309,34 +1309,6 @@ A quick tunnel is for temporary personal access, not a production hosting platfo
 ---
 
 End of manual.
-
----
-
-## Ownership and legal notice / 所有权与法律声明
-
-![Copyright and legal ownership notice](legal-ownership.svg)
-
-**Copyright © 2026 TENSAINT-73-936. All rights reserved.** 版权所有 © 2026 TENSAINT-73-936，保留一切权利。
-
-TENSAINT-73-936 owns the original source code, documentation, diagrams, screenshots and release packaging of the eight projects: TenSaint73OS, IPNexus, CodeForge-AI, aether-os, wanjuan-ge, global-reading-room, geo-position-workstation and BATCAVE-OS. This project is distributed under the MIT License; third-party components remain under their own licenses.
-
-Unauthorized cracking, circumvention, removal of notices, or misrepresentation of an old or modified build as official is prohibited. Old versions are revoked from official support. US: 17 U.S.C. §§ 101, 106, 501, 512, 1201; UK: CDPA 1988; China: 《著作权法》《计算机软件保护条例》《反不正当竞争法》《民法典》; UN: UDHR Art. 27(2), ICESCR Art. 15(1)(c), Berne Convention/WIPO. No patent is claimed or granted.
-
-Only the latest official release on GitHub and GitCode is supported. Full notice: [../LEGAL.md](../LEGAL.md). This is informational, not legal advice.
-
----
-
-## Ownership and legal notice / 所有权与法律声明
-
-![Copyright and legal ownership notice](legal-ownership.svg)
-
-**Copyright © 2026 TENSAINT-73-936. All rights reserved.** 版权所有 © 2026 TENSAINT-73-936，保留一切权利。
-
-TENSAINT-73-936 owns the original source code, documentation, diagrams, screenshots and release packaging of the eight projects: TenSaint73OS, IPNexus, CodeForge-AI, aether-os, wanjuan-ge, global-reading-room, geo-position-workstation and BATCAVE-OS. This project is distributed under the MIT License; third-party components remain under their own licenses.
-
-Unauthorized cracking, circumvention, removal of notices, or misrepresentation of an old or modified build as official is prohibited. Old versions are revoked from official support. US: 17 U.S.C. §§ 101, 106, 501, 512, 1201; UK: CDPA 1988; China: 《著作权法》《计算机软件保护条例》《反不正当竞争法》《民法典》; UN: UDHR Art. 27(2), ICESCR Art. 15(1)(c), Berne Convention/WIPO. No patent is claimed or granted.
-
-Only the latest official release on GitHub and GitCode is supported. Full notice: [../LEGAL.md](../LEGAL.md). This is informational, not legal advice.
 
 ---
 

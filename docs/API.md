@@ -91,7 +91,7 @@ Requires a session.
 }
 ```
 
-`key_present` reports whether `keys/supreme.key` exists on the server. It does not mean the current session is activated.
+`key_present` reports whether `keys/owner.tsowner` exists on the server. It does not mean the current session is activated.
 
 ---
 
@@ -122,9 +122,9 @@ Response `200` sets the session cookie and returns the key text once:
   "user": {"id": 1, "username": "owner", "display_name": "Owner", "is_owner": true, "frame": "supreme", "phone": "138****8000"},
   "supreme_active": false,
   "supreme_until": 0,
-  "key_file": "IPNEXUS SUPREME KEY\n...\nkey: ...\n",
-  "key_path": "/abs/path/keys/supreme.key",
-  "key_filename": "<suggested download filename>"
+  "key_file": "IPNEXUS OWNER FILE\n...\nkey: ...\n",
+  "key_path": "/abs/path/keys/owner.tsowner",
+  "key_filename": "IPNexus-owner-20261130-0412.tsowner"
 }
 ```
 
@@ -197,7 +197,7 @@ Returns `{"ok": true}`. All other sessions for this account are deleted; the cur
 Owner account only.
 
 ```json
-{"key": "IPNEXUS SUPREME KEY\n...\nkey: ...\n"}
+{"key": "IPNEXUS OWNER FILE\n...\nkey: ...\n"}
 ```
 
 The server extracts the token, compares its SHA-256 with the stored hash, and sets `supreme_until` on the current session for 8 hours.
@@ -211,6 +211,24 @@ Success:
 Errors: `403 not_owner`, `403 bad_key`, `429 rate`.
 
 The key is portable between machines but bound to the installation's stored hash. A key from another installation does not work.
+
+### `POST /api/supreme/rotate`
+
+Owner account with an active supreme session only. Generates a brand-new 48-byte random key, rewrites `keys/owner.tsowner`, stores only its SHA-256 hash, and revokes supreme authority on every other session of the owner. The previous file stops matching immediately.
+
+Response `200`:
+
+```json
+{
+  "ok": true,
+  "key_file": "IPNEXUS OWNER FILE\n...\nkey: ...\n",
+  "key_path": "/abs/path/keys/owner.tsowner",
+  "key_filename": "IPNexus-owner-20261130-0412.tsowner",
+  "supreme_until": 1760000000
+}
+```
+
+The new file content is returned only once; download it before closing the panel. Errors: `403 not_owner`, `403 supreme`, `429 rate`.
 
 ### `POST /api/supreme/lock`
 
@@ -743,7 +761,7 @@ Requires a session. Returns `image/svg+xml` with a QR code. Payload limit is rou
 | Room joins | 40 per IP per 10 minutes |
 | Room creation | 10 per account per hour |
 | Messages | 12 per account per room per 10 seconds |
-| Supreme key imports | 20 per account per hour |
+| Owner file imports | 20 per account per hour |
 | Toolbox port checks | 24 per account per minute |
 | Toolbox speed uploads | 12 per account per minute |
 | Toolbox speed downloads | 20 per account per minute |

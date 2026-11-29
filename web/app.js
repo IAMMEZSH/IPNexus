@@ -25,6 +25,7 @@
     mutedUntil: null,
     lastCreated: null,
     keyText: "",
+    keyFilename: "",
     refreshingRooms: false,
     booted: false,
     security: null,
@@ -1549,7 +1550,7 @@
     const interval = Array.isArray(sec.auto_rotation_seconds) ? sec.auto_rotation_seconds : [];
     securityRow(box, "随机轮换周期", interval.length === 2 ? interval[0] + " – " + interval[1] + " 秒" : "—");
     securityRow(box, "传输通道", String(sec.transport || "—"), sec.transport === "TLS" ? "good" : "warn");
-    securityRow(box, "最高权限密钥", "独立保管 · 不随数据密钥轮换", "gold");
+    securityRow(box, "所有者文件（.tsowner）", "独立保管 · 手动轮换", "gold");
 
     const errorBox = $("#security-error");
     if (errorBox) {
@@ -2607,12 +2608,12 @@
     if (state.supreme) {
       status.appendChild(document.createTextNode("最高权限已激活，有效至 " + fmtDateTime(state.supremeUntil) + "（剩余 " + fmtRemain(state.supremeUntil) + "）。"));
       if (!state.keyPresent) {
-        status.appendChild(document.createTextNode(" 服务器上的密钥文件似乎已不存在，请确认你已离线备份。"));
+        status.appendChild(document.createTextNode(" 服务器上的所有者文件似乎已不存在，请确认你已离线备份。"));
       }
     } else {
-      status.appendChild(document.createTextNode("最高权限未激活。仅凭最高管理员账号、密码、手机号无法获得最高权限，必须导入密钥文件。"));
+      status.appendChild(document.createTextNode("最高权限未激活。仅凭最高管理员账号、密码、手机号无法获得最高权限，必须导入所有者文件。"));
       if (!state.keyPresent) {
-        status.appendChild(document.createTextNode(" 服务器上的密钥文件已不存在；如果你没有备份，将无法再次激活。"));
+        status.appendChild(document.createTextNode(" 服务器上的所有者文件已不存在；如果你没有备份，将无法再次激活。"));
       }
     }
     $("#supreme-import-box").classList.toggle("hidden", state.supreme);
@@ -2632,7 +2633,7 @@
 
   async function activateSupreme() {
     const text = String($("#supreme-key-text").value || "").trim();
-    if (!text) { toast("请先选择或粘贴密钥文件内容", "err"); return; }
+    if (!text) { toast("请先选择或粘贴所有者文件内容", "err"); return; }
     const btn = $("#btn-supreme-activate");
     btn.disabled = true;
     try {
@@ -2645,7 +2646,7 @@
       toast("最高权限已激活，有效期 " + (state.meta && state.meta.supreme_hours ? state.meta.supreme_hours : 8) + " 小时", "gold", 5000);
     } catch (err) {
       if (err.code === "bad_key") {
-        toast("密钥文件不匹配，最高权限未激活", "err", 5000);
+        toast("所有者文件不匹配，最高权限未激活", "err", 5000);
       } else if (err.code === "auth") {
         return;
       } else {
@@ -2667,6 +2668,25 @@
       toast("最高权限已锁定，公网隧道已关闭", "ok");
     } catch (err) {
       toast(err.message, "err");
+    }
+  }
+
+  async function rotateSupreme() {
+    if (!window.confirm("确定轮换所有者文件？旧文件会立即失效，新文件只显示一次，请准备好立即下载。")) return;
+    const btn = $("#btn-supreme-rotate");
+    btn.disabled = true;
+    try {
+      const data = await api("/api/supreme/rotate", { method: "POST", body: {} });
+      state.rotatedKeyText = data.key_file || "";
+      state.rotatedKeyFilename = data.key_filename || "IPNexus-owner.tsowner";
+      $("#supreme-rotate-key").textContent = state.rotatedKeyText;
+      $("#supreme-rotate-result").classList.remove("hidden");
+      toast("所有者文件已轮换，请立刻下载新文件", "gold", 6000);
+    } catch (err) {
+      if (err.code === "auth") return;
+      toast("轮换失败：" + err.message, "err", 5000);
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -3214,9 +3234,10 @@
       state.supreme = false;
       state.supremeUntil = 0;
       state.keyText = res.key_file || "";
+      state.keyFilename = res.key_filename || "IPNexus-owner.tsowner";
       $("#key-text").textContent = state.keyText;
       showScreen("key");
-      toast("最高管理员已创建，请保存密钥文件", "gold", 6000);
+      toast("最高管理员已创建，请保存所有者文件", "gold", 6000);
     } catch (err) {
       if (err.code === "setup_done") {
         toast("安装已完成，正在刷新", "gold");
@@ -3328,8 +3349,8 @@
     });
 
     $("#btn-key-download").addEventListener("click", () => {
-      downloadText("IPNexus-最高权限密钥.key", state.keyText || $("#key-text").textContent || "");
-      toast("密钥文件已下载，请妥善保管", "gold", 5000);
+      downloadText(state.keyFilename || "IPNexus-owner.tsowner", state.keyText || $("#key-text").textContent || "");
+      toast("所有者文件已下载，请妥善保管", "gold", 5000);
     });
     $("#btn-key-copy").addEventListener("click", () => {
       copyText(state.keyText || $("#key-text").textContent || "").then((ok) => {
@@ -3448,7 +3469,7 @@
     $("#supreme-file").addEventListener("change", async (event) => {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
-      if (file.size > 200000) { toast("文件太大，不像是密钥文件", "err"); return; }
+      if (file.size > 200000) { toast("文件太大，不像是所有者文件", "err"); return; }
       try {
         const text = await file.text();
         $("#supreme-key-text").value = text;
@@ -3459,6 +3480,13 @@
     });
     $("#btn-supreme-activate").addEventListener("click", activateSupreme);
     $("#btn-supreme-lock").addEventListener("click", lockSupreme);
+    $("#btn-supreme-rotate").addEventListener("click", rotateSupreme);
+    $("#btn-supreme-rotate-download").addEventListener("click", () => {
+      const text = state.rotatedKeyText || $("#supreme-rotate-key").textContent || "";
+      if (!text) return;
+      downloadText(state.rotatedKeyFilename || "IPNexus-owner.tsowner", text);
+      toast("新的所有者文件已下载", "gold", 5000);
+    });
     $("#btn-tunnel-start").addEventListener("click", startPublicTunnel);
     $("#btn-tunnel-stop").addEventListener("click", stopPublicTunnel);
 

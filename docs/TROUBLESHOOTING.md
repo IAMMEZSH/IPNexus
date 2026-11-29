@@ -387,7 +387,7 @@ curl http://127.0.0.1:8765/api/meta
 
 ### 8.3 Key never appeared
 
-The key is shown once after owner creation and written to `keys/supreme.key`. If the page was closed, check the file. If the file is also missing and you have no backup, supreme powers cannot be activated on that installation.
+The key is shown once after owner creation and written to `keys/owner.tsowner`. If the page was closed, check the file. If the file is also missing and you have no backup, supreme powers cannot be activated on that installation.
 
 ---
 
@@ -396,7 +396,7 @@ The key is shown once after owner creation and written to `keys/supreme.key`. If
 | Symptom | Check |
 | --- | --- |
 | No warning banner, but no moderation buttons | You may not be the owner; log in as the owner account |
-| "Supreme not active" | Import `keys/supreme.key` |
+| "Supreme not active" | Import `keys/owner.tsowner` |
 | Import says bad key | Wrong file, wrong installation, or altered content |
 | Activation expired | 8 hours passed; import again |
 | Locked room cannot be entered | Activate supreme first, then join |
@@ -588,7 +588,7 @@ The CLI never opens a tunnel. Running `python tunnel.py` without flags prints in
 Only the owner account with active supreme powers can start or stop the tunnel:
 
 1. sign in as the owner;
-2. import `keys/supreme.key` in the Supreme panel;
+2. import `keys/owner.tsowner` in the Supreme panel;
 3. press **Open public tunnel** there.
 
 A normal account, room creator, or anonymous request always receives `403`/`401`; this is intentional, not a bug.
@@ -696,4 +696,4 @@ If you need help, include:
 - whether a VPN/proxy is active,
 - whether the optional tunnel is on (`python tunnel.py --status`) and, if relevant, a redacted cloudflared log line.
 
-Never include `keys/supreme.key`, `keys/vault.json`, passwords, session cookies, or a full database dump in a public issue. The vault decrypts private message history.
+Never include `keys/owner.tsowner`, `keys/vault.json`, passwords, session cookies, or a full database dump in a public issue. The vault decrypts private message history.

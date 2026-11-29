@@ -8,7 +8,7 @@ IPNexus 1.1.0 — 通过 IP:端口 连接的聊天服务器
   - 账号注册/登录（用户名或手机号 + 密码，PBKDF2 哈希）
   - 房间号 + 房间密码；房号默认不在大厅公开，凭邀请进入
   - SSE 实时消息、在线成员、断线重连
-  - 最高管理员：必须导入密钥文件才能激活；可免密进入任意房间、踢人、禁言
+  - 最高管理员：必须导入所有者文件才能激活；可免密进入任意房间、踢人、禁言
   - 最高管理员账号本身不可被踢/禁言；其他人没有管理接口
   - 局域网 UDP 发现（端口 39001）
   - 公网部署：服务器监听 0.0.0.0，客户端用 http://公网IP:端口 连接
@@ -473,6 +473,7 @@ def init_crypto():
         }
         _vault_write(state)
     VAULT = state
+    migrate_key_file()
 
 
 def security_status():
@@ -495,7 +496,7 @@ def security_status():
             "trigger": "read/copy/open/modify + startup + interval + manual",
             "at_rest": "message text",
             "transport": "TLS" if APP_CFG.get("tls") else "HTTP (use TLS on untrusted networks)",
-            "supreme_key_rotates": False,
+            "supreme_key_rotates": "manual",
             "initial_error": CRYPTO_INIT_ERROR,
         }
 
@@ -838,7 +839,59 @@ def tunnel_supreme_watchdog():
 
 
 def key_file_path():
+    return os.path.join(APP_CFG["keys_dir"], "owner.tsowner")
+
+
+def legacy_key_file_path():
     return os.path.join(APP_CFG["keys_dir"], "supreme.key")
+
+
+def migrate_key_file():
+    """Move the legacy supreme.key to the portable .tsowner name."""
+    legacy = legacy_key_file_path()
+    target = key_file_path()
+    if not os.path.isfile(legacy) or os.path.isfile(target):
+        return
+    try:
+        os.replace(legacy, target)
+        _security_log("key_migrate", "supreme.key -> owner.tsowner")
+    except OSError as exc:
+        _security_log("key_migrate_failed", repr(exc))
+
+
+def supreme_key_text(username, token):
+    return (
+        "IPNEXUS OWNER FILE\n"
+        "==================\n"
+        "这是一份可移植的最高管理员所有者文件（.tsowner）。\n"
+        "没有它，即使知道最高管理员账号、密码和手机号，也无法激活最高权限。\n"
+        "请离线备份，不要发给别人。\n\n"
+        "owner: {}\n"
+        "key: {}\n"
+        "created: {}\n"
+    ).format(username, token, time.strftime("%Y-%m-%d %H:%M:%S"))
+
+
+def supreme_key_download_name():
+    return "IPNexus-owner-{}.tsowner".format(time.strftime("%Y%m%d-%H%M"))
+
+
+def write_supreme_key_file(username, token):
+    text = supreme_key_text(username, token)
+    os.makedirs(APP_CFG["keys_dir"], exist_ok=True)
+    path = key_file_path()
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except OSError as exc:
+        raise ApiError(500, "所有者文件写入失败：{}".format(exc), "key_write")
+    return path, text
 
 
 def setup_code_path():
@@ -1889,7 +1942,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def require_supreme(self, user):
         if not user.get("supreme"):
-            self.fail(403, "需要激活最高权限（导入密钥文件）", "supreme")
+            self.fail(403, "需要激活最高权限（导入所有者文件）", "supreme")
             return False
         return True
 
@@ -2069,6 +2122,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_supreme_import()
             if path == "/api/supreme/lock":
                 return self.api_supreme_lock()
+            if path == "/api/supreme/rotate":
+                return self.api_supreme_rotate()
             if path == "/api/tunnel/start":
                 return self.api_tunnel_start()
             if path == "/api/tunnel/stop":
@@ -2197,7 +2252,8 @@ class Handler(BaseHTTPRequestHandler):
             "supreme_active": bool(user["supreme"]),
             "supreme_until": int(user["su"] or 0) if user["supreme"] else 0,
             "supreme_hours": SUPREME_HOURS,
-            "key_present": os.path.isfile(key_file_path()),
+            "key_present": os.path.isfile(key_file_path())
+            or os.path.isfile(legacy_key_file_path()),
         })
 
     def api_setup(self):
@@ -2224,25 +2280,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(409, "手机号已被占用", "phone_taken")
 
         key_token = secrets.token_urlsafe(48)
-        key_text = (
-            "IPNEXUS SUPREME KEY\n"
-            "===================\n"
-            "这是一把可移植的最高权限密钥文件。\n"
-            "没有它，即使知道最高管理员账号、密码和手机号，也无法激活最高权限。\n"
-            "请离线备份，不要发给别人。\n\n"
-            "owner: {}\n"
-            "key: {}\n"
-            "created: {}\n"
-        ).format(username, key_token, time.strftime("%Y-%m-%d %H:%M:%S"))
-        os.makedirs(APP_CFG["keys_dir"], exist_ok=True)
-        path = key_file_path()
-        tmp = path + ".tmp"
-        try:
-            with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write(key_text)
-            os.replace(tmp, path)
-        except OSError as exc:
-            raise ApiError(500, "密钥文件写入失败：{}".format(exc), "key_write")
+        path, key_text = write_supreme_key_file(username, key_token)
 
         try:
             with DB_LOCK:
@@ -2300,7 +2338,7 @@ class Handler(BaseHTTPRequestHandler):
             "supreme_until": 0,
             "key_file": key_text,
             "key_path": path,
-            "key_filename": "IPNexus-最高权限密钥.key",
+            "key_filename": supreme_key_download_name(),
         }
         self.json_response(payload, headers=[("Set-Cookie", session_cookie(token))])
 
@@ -2401,7 +2439,7 @@ class Handler(BaseHTTPRequestHandler):
             token = match.group(1) if match else ""
         stored = setting("supreme_hash")
         if not token or not stored or not hmac.compare_digest(sha256_hex(token), stored):
-            raise ApiError(403, "密钥文件不匹配，最高权限未激活", "bad_key")
+            raise ApiError(403, "所有者文件不匹配，最高权限未激活", "bad_key")
         until = now_ts() + SUPREME_HOURS * 3600
         dbx("UPDATE sessions SET supreme_until=? WHERE token_hash=?", (until, user["sh"]))
         self.json_response({"ok": True, "supreme_active": True, "supreme_until": until})
@@ -2422,6 +2460,38 @@ class Handler(BaseHTTPRequestHandler):
                 "supreme_active": False,
                 "supreme_until": 0,
                 "tunnel": tunnel_status(),
+            }
+        )
+
+    def api_supreme_rotate(self):
+        user = self.require_user()
+        if not user:
+            return
+        if not user["is_owner"]:
+            raise ApiError(403, "只有最高管理员账号可以执行", "not_owner")
+        if not self.require_supreme(user):
+            return
+        if not rate_allow(SUPREME_RATE, str(user["id"]), 20, 3600):
+            raise ApiError(429, "尝试次数过多，请稍后再试", "rate")
+        token = secrets.token_urlsafe(48)
+        path, key_text = write_supreme_key_file(user["username"], token)
+        dbx(
+            "INSERT INTO settings(k, v) VALUES('supreme_hash', ?) "
+            "ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+            (sha256_hex(token),),
+        )
+        dbx(
+            "UPDATE sessions SET supreme_until=0 WHERE user_id=? AND token_hash<>?",
+            (user["id"], user["sh"]),
+        )
+        _security_log("supreme_rotate", "user={}".format(user["username"]))
+        self.json_response(
+            {
+                "ok": True,
+                "key_file": key_text,
+                "key_path": path,
+                "key_filename": supreme_key_download_name(),
+                "supreme_until": int(user["su"] or 0),
             }
         )
 
@@ -3623,7 +3693,7 @@ class Handler(BaseHTTPRequestHandler):
 def print_banner(setup_code):
     print("=" * 62)
     print("  {} {}".format(APP_NAME, VERSION))
-    print("  IP:端口 直连聊天 / 局域网发现 / 房间密码 / 最高权限密钥")
+    print("  IP:端口 直连聊天 / 局域网发现 / 房间密码 / 所有者文件")
     print("-" * 62)
     print("  本机访问: {}://127.0.0.1:{}".format(scheme(), APP_CFG["port"]))
     for url in lan_urls():
@@ -3635,7 +3705,7 @@ def print_banner(setup_code):
         print("  在网页“首次安装”里填入验证码，创建最高管理员账号。")
     else:
         print("-" * 62)
-        print("  最高权限密钥: {}".format(key_file_path()))
+        print("  所有者文件: {}".format(key_file_path()))
         print("  登录最高管理员账号后，导入该文件才会获得最高权限。")
     print("=" * 62)
     print("  按 Ctrl+C 停止服务器")

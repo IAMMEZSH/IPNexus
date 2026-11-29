@@ -275,7 +275,7 @@ def main():
         check("index page serves the app", status == 200 and "app.js" in body)
         check("CSP header is present", "Content-Security-Policy" in headers)
 
-        status, body, _ = anon.request("GET", "/keys/supreme.key", raw=True)
+        status, body, _ = anon.request("GET", "/keys/owner.tsowner", raw=True)
         check("keys directory is not web-exposed", status == 404, status)
 
         code = ""
@@ -308,6 +308,10 @@ def main():
         })
         check("owner setup succeeds", status == 200 and setup.get("user", {}).get("is_owner") is True, setup)
         check("setup returns a supreme key", "key_file" in setup and "key:" in setup.get("key_file", ""))
+        check("setup names the owner file as .tsowner",
+              str(setup.get("key_filename", "")).endswith(".tsowner"), setup.get("key_filename"))
+        check("owner.tsowner is written on the server",
+              os.path.isfile(os.path.join(keys_dir, "owner.tsowner")))
         key_text = setup.get("key_file", "")
 
         status, meta2, _ = anon.get("/api/meta")
@@ -397,6 +401,26 @@ def main():
 
         status, data, _ = anon.post("/api/supreme/import", {"key": key_text})
         check("supreme key activates", status == 200 and data.get("supreme_active") is True, data)
+
+        # ---- owner file rotation ----
+        status, data, _ = bob.post("/api/supreme/rotate", {})
+        check("non-owner cannot rotate the owner file", status == 403, data)
+        status, rotated, _ = anon.post("/api/supreme/rotate", {})
+        check("owner rotates the owner file",
+              status == 200 and "key:" in rotated.get("key_file", ""), rotated)
+        check("rotated file keeps the .tsowner name",
+              str(rotated.get("key_filename", "")).endswith(".tsowner"), rotated.get("key_filename"))
+        new_key_text = rotated.get("key_file", "")
+        check("rotated key differs from the old key", new_key_text != key_text)
+        status, data, _ = anon.post("/api/supreme/lock", {})
+        check("supreme lock after rotation", status == 200, data)
+        status, data, _ = anon.post("/api/supreme/import", {"key": key_text})
+        check("old key is rejected after rotation",
+              status == 403 and data.get("code") == "bad_key", data)
+        status, data, _ = anon.post("/api/supreme/import", {"key": new_key_text})
+        check("new key activates after rotation",
+              status == 200 and data.get("supreme_active") is True, data)
+        key_text = new_key_text
 
         status, bobroom, _ = bob.post("/api/rooms", {"name": "Bob private"})
         bob_number = bobroom.get("room", {}).get("number")

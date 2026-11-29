@@ -2,6 +2,9 @@
 data/
 keys/
 tools/
+# Owner key files must never be committed or uploaded
+*.tsowner
+*.key
 *.db
 *.db-shm
 *.db-wal
