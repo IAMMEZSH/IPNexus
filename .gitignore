@@ -1,0 +1,24 @@
+# Runtime and private data
+data/
+keys/
+*.db
+*.db-shm
+*.db-wal
+*.log
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local-only helper files
+启动.bat
+手机访问.txt
+手机访问二维码.png
+setup_code.txt
+access.log
+server.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
