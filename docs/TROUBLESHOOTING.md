@@ -106,7 +106,7 @@ macOS:
 lsof -nP -iTCP:8765 -sTCP:LISTEN
 ```
 
-Stop the old instance or use another port:
+A second start on the same port exits on purpose: if an IPNexus instance already answers `/api/meta`, the new process only prints its address and stops; if another program owns the port, the server starts on the next free port in `8765`–`8784` instead. To pin a port by hand:
 
 ```bat
 python server.py --port 8800

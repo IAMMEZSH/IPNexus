@@ -211,7 +211,7 @@ Open `http://127.0.0.1:8765` in Safari on the same device. iOS can suspend iSH w
 
 | Platform | Server | Browser client | Launcher | Notes |
 | --- | --- | --- | --- | --- |
-| Windows 10/11 | Yes | Yes | `start-windows.bat` | Default port 8765. Allow Python through Windows Firewall on the active network profile. |
+| Windows 10/11 | Yes | Yes | `start-windows.bat` | Default port 8765; if it is busy the server moves to 8766–8784 and prints the address. Allow Python through Windows Firewall on the active network profile. |
 | Linux (x86_64/ARM) | Yes | Yes | `start.sh` | `python3` package. Open the chosen TCP port in the host firewall. |
 | macOS | Yes | Yes | `start.sh` | The first run may show a firewall prompt for Python. Allow incoming connections. |
 | Android / Termux | Yes | Yes | `termux-start.sh` | No root required. Use a port above 1024. Battery optimization may stop the server when the screen is off. |
@@ -469,7 +469,7 @@ Upgrade by replacing `server.py`, `web/`, the launchers, and the docs while keep
 
 ### LAN
 
-1. Start the server. It listens on `0.0.0.0:<port>` (default `8765`).
+1. Start the server. It listens on `0.0.0.0:<port>` (default `8765`); if that port is busy it moves to the next free port in `8765–8784` and prints the address it uses.
 2. Find the LAN IPv4 address of the host:
    - Windows: `ipconfig`
    - Linux: `ip addr` or `hostname -I`

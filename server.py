@@ -34,6 +34,7 @@ import threading
 import time
 import traceback
 import unicodedata
+import urllib.request
 import webbrowser
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -3711,6 +3712,52 @@ def print_banner(setup_code):
     print("  按 Ctrl+C 停止服务器")
 
 
+def _port_has_listener(host, port, timeout=0.4):
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _meta_at(port, tls):
+    scheme_name = "https" if tls else "http"
+    try:
+        ctx = ssl._create_unverified_context() if tls else None
+        with urllib.request.urlopen(
+                "{}://127.0.0.1:{}/api/meta".format(scheme_name, port),
+                timeout=0.8, context=ctx) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        return data if data.get("app") == APP_NAME else None
+    except Exception:
+        return None
+
+
+def _choose_port(preferred, tls):
+    """Return (port, reused, moved_from). Never reports a listening port as free."""
+    if not _port_has_listener("127.0.0.1", preferred):
+        return preferred, None, None
+    meta = _meta_at(preferred, tls)
+    if meta is not None:
+        return preferred, meta, None
+    for candidate in range(preferred + 1, preferred + 20):
+        if not _port_has_listener("127.0.0.1", candidate):
+            return candidate, None, preferred
+    return None, None, preferred
+
+
+def _bind_http(port, handler_cls):
+    last = None
+    for candidate in range(port, port + 20):
+        if candidate != port and _port_has_listener("127.0.0.1", candidate):
+            continue
+        try:
+            return candidate, ThreadingHTTPServer(("0.0.0.0", candidate), handler_cls)
+        except OSError as exc:
+            last = exc
+    raise OSError("端口 {}-{} 都无法监听（{}）".format(port, port + 19, last))
+
+
 def main():
     global DUMMY_HASH
     parser = argparse.ArgumentParser(description="IPNexus IP:port chat server")
@@ -3726,6 +3773,24 @@ def main():
     APP_CFG["data_dir"] = os.path.abspath(args.data_dir)
     APP_CFG["keys_dir"] = os.path.abspath(args.keys_dir)
     APP_CFG["tls"] = bool(args.cert and args.key)
+
+    chosen, running_meta, moved_from = _choose_port(APP_CFG["port"], APP_CFG["tls"])
+    if running_meta is not None:
+        print("IPNexus 已在端口 {} 运行，直接打开已有实例：{}://127.0.0.1:{}/".format(
+            APP_CFG["port"], scheme(), APP_CFG["port"]))
+        if not args.no_browser:
+            try:
+                webbrowser.open("{}://127.0.0.1:{}".format(scheme(), APP_CFG["port"]))
+            except Exception:
+                pass
+        return
+    if chosen is None:
+        print("启动失败：端口 {}-{} 全部被占用。可用 --port 指定其它端口。".format(
+            APP_CFG["port"], APP_CFG["port"] + 19))
+        sys.exit(1)
+    if moved_from is not None:
+        print("端口 {} 已被其它程序占用，已自动改用 {}。".format(moved_from, chosen))
+        APP_CFG["port"] = chosen
 
     DUMMY_HASH = make_password("ipnexus-dummy-password")
     init_db()
@@ -3750,12 +3815,13 @@ def main():
     threading.Thread(target=tunnel_supreme_watchdog, daemon=True).start()
 
     try:
-        httpd = ThreadingHTTPServer(("0.0.0.0", APP_CFG["port"]), Handler)
+        bound_port, httpd = _bind_http(APP_CFG["port"], Handler)
     except OSError as exc:
-        print("启动失败：端口 {} 无法监听（{}）。可换端口：python server.py --port 8766".format(
-            APP_CFG["port"], exc
-        ))
+        print("启动失败：{}".format(exc))
         sys.exit(1)
+    if bound_port != APP_CFG["port"]:
+        print("端口 {} 已被占用，已自动改用 {}。".format(APP_CFG["port"], bound_port))
+        APP_CFG["port"] = bound_port
     httpd.daemon_threads = True
     httpd.request_queue_size = 128
     httpd.allow_reuse_address = (os.name != "nt")

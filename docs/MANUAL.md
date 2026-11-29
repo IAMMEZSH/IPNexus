@@ -81,7 +81,7 @@ The project is designed around three ideas:
 
 - Python 3.9 or newer.
 - About 20 MB of free disk space for the code and a small database; messages and logs grow over time.
-- A TCP port, default `8765`, that clients can reach.
+- A TCP port, default `8765`, that clients can reach. If it is already taken, the server moves to the next free port in `8765–8784`, prints the address it chose, and never starts beside an existing listener.
 - For LAN discovery, UDP port `39001` on the same subnet.
 - No `pip install`, no Node.js, no database server, no compiler.
 
@@ -174,8 +174,8 @@ There is no recovery API and no hidden master password. This is intentional.
 ## 5. Daily startup
 
 1. Start `server.py` (or the launcher for your platform).
-2. Wait for the console to print the URL and port.
-3. Open `http://127.0.0.1:8765` on the server, or `http://<LAN-IP>:8765` from another device.
+2. Wait for the console to print the URL and port — if `8765` was busy it prints the port it moved to (`8766`–`8784`).
+3. Open that address on the server (`http://127.0.0.1:8765` by default), or replace `127.0.0.1` with the LAN IP from another device.
 4. Log in.
 5. If you need supreme powers, import `keys/owner.tsowner`; activation lasts 8 hours.
 

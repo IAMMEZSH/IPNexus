@@ -5,7 +5,7 @@ Every command in this guide assumes the project folder is named `IPNexus`. Adjus
 The server has **no third-party Python packages**. Python 3.9 or newer is the only runtime requirement. The browser UI has no build step.
 
 Default address: `http://127.0.0.1:8765` on the server machine.
-Default listening port: `8765` (`0.0.0.0`, all interfaces).
+Default listening port: `8765` (`0.0.0.0`, all interfaces). When it is busy the server tries `8766`–`8784` and prints the port it actually uses.
 LAN discovery port: `39001/UDP`.
 
 ---
