@@ -2,6 +2,10 @@
 
 **Latest release: 1.1.0.** A self-hosted, IP:port chat server with a browser UI for local networks and private deployments.
 
+> **强制更新 · 旧版全部吊销（2026-11-29）**
+> 本项目只授权、只支持最新官方版本 **v1.1.0**。所有旧版本、旧安装包、旧源码快照、镜像、改名版与修改版一律视为**非官方盗版副本**，不提供任何更新、隧道、兼容或技术支持。请立即删除旧版，只从本页官方 Releases 获取最新版。
+> **Forced update · all older builds revoked.** Only official **v1.1.0** is licensed or supported. Every earlier build, mirror, rebrand or modified copy is treated as an unauthorized/pirated copy with no updates, tunnel service, compatibility or support. See [REVOCATION.md](REVOCATION.md).
+
 Download the newest `IPNexus-1.1.0.zip` from this repository's Releases page. The archive contains the complete server, browser client, documentation, screenshots, and tests; no build step is required.
 
 
