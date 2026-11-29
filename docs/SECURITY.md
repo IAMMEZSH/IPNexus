@@ -37,6 +37,7 @@ IPNexus is a small self-hosted chat server. It is designed for a trusted private
 - The server host is trusted. Anyone with file-level access to the host owns the installation.
 - The supreme key is a bearer secret. Possession is authority, subject to logging in as the owner.
 - The vault master key is stored on the same host; at-rest encryption protects a stolen database that does not include the vault, not a compromised running host.
+- The optional quick tunnel (`tunnel.py`) is a **public ingress** while it runs. Cloudflare terminates TLS and forwards requests to the loopback server. The random URL is a capability to reach the login page, not an authentication bypass: sessions, rate limits, setup code, and supreme-key checks still apply. When the tunnel is off, no ingress exists.
 
 ---
 
@@ -156,7 +157,7 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 - [ ] Server and clients on a trusted WPA2/WPA3 network.
 - [ ] Host firewall allows TCP 8765 only from the LAN.
 - [ ] No router port forwarding.
-- [ ] No public tunnel.
+- [ ] Optional tunnel is off: `python tunnel.py --status` reports `Tunnel: OFF`. If you start it, treat the random address as a secret and stop it when finished.
 - [ ] Owner password is unique and long.
 - [ ] `keys/supreme.key` backed up offline.
 - [ ] `keys/vault.json` backed up with the database; without it, message text is unrecoverable.
@@ -175,6 +176,14 @@ These limits reduce casual brute force and spam. They are in-memory, per process
 - [ ] Backups protected with disk encryption.
 - [ ] Log monitoring and disk-space alerts.
 - [ ] A plan for abuse reports and account removal.
+
+For the optional quick tunnel specifically:
+
+- [ ] Start it only when needed; stop it with Ctrl+C or `python tunnel.py --stop`.
+- [ ] Do not publish the random address; it changes on every start.
+- [ ] Remember that Cloudflare terminates TLS and can observe connection metadata.
+- [ ] Keep the owner password strong; the public login page is reachable by anyone with the address.
+- [ ] Use a named tunnel or your own reverse proxy for stable, long-running public service.
 
 ---
 

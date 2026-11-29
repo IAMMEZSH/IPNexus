@@ -568,7 +568,54 @@ The QR contains a plain `http://` LAN URL. Some camera apps refuse non-HTTPS lin
 
 ---
 
-## 15. Access log
+## 15. Optional public tunnel
+
+The tunnel is off unless you start it. A LAN-only server is the default and is not a fault.
+
+### 15.1 Check the state
+
+```sh
+python tunnel.py --status
+```
+
+- `Tunnel: OFF (LAN only)` — nothing is exposed; use the LAN address.
+- `Tunnel: ON` with a URL — cloudflared is running and the heartbeat is fresh.
+
+### 15.2 `cloudflared was not found`
+
+Install it (`winget`, `brew`, distribution package, or the official static binary), put it on `PATH`, or pass `--cloudflared /path/to/cloudflared`. On iOS/iSH there is no supported binary; run the tunnel on a computer.
+
+### 15.3 No URL appears
+
+Run cloudflared manually and read its output:
+
+```sh
+cloudflared tunnel --url http://127.0.0.1:8765 --no-autoupdate
+```
+
+If it cannot connect, a firewall, proxy, or DNS filter is blocking outbound HTTPS. The IPNexus server does not need any inbound port for a quick tunnel.
+
+### 15.4 The URL returns 502 or times out
+
+- Confirm IPNexus is running on the port passed to `tunnel.py`.
+- The tunnel forwards to `127.0.0.1:<port>`; a server bound to another interface still works for loopback, but the port must match.
+- Restart the tunnel after changing the server port.
+
+### 15.5 The banner does not appear
+
+The server reports the tunnel only when `data/tunnel.json` is fresh (45 seconds) and the URL ends in `.trycloudflare.com`. Refresh the page; the client also polls every 20 seconds. Check `/api/meta` for the `tunnel` object.
+
+### 15.6 The address stopped working
+
+Closing the tunnel window, pressing Ctrl+C, `python tunnel.py --stop`, or a cloudflared crash removes the address. Start it again; the address is random and will be different.
+
+### 15.7 Security expectations
+
+The address is public while active. Authentication, rate limits, the setup code, and supreme-key checks still apply. Do not post the address publicly; stop the tunnel when finished. Cloudflare terminates TLS and can observe connection metadata.
+
+---
+
+## 16. Access log
 
 `data/access.log` records the client IP, time, request line, status code, and user agent (if sent).
 
@@ -593,7 +640,7 @@ The log grows. Rotate or truncate it if disk space matters.
 
 ---
 
-## 16. Resetting a development instance
+## 17. Resetting a development instance
 
 Stop the server. Then:
 
@@ -608,7 +655,7 @@ To reset only sessions, delete rows from the `sessions` table with SQLite; this 
 
 ---
 
-## 17. Collecting a useful report
+## 18. Collecting a useful report
 
 If you need help, include:
 
@@ -619,6 +666,7 @@ If you need help, include:
 - the output of `/api/meta` and `/api/security`,
 - the relevant lines of `data/access.log` and `data/security.log` (redact IPs if needed),
 - browser and device,
-- whether a VPN/proxy is active.
+- whether a VPN/proxy is active,
+- whether the optional tunnel is on (`python tunnel.py --status`) and, if relevant, a redacted cloudflared log line.
 
 Never include `keys/supreme.key`, `keys/vault.json`, passwords, session cookies, or a full database dump in a public issue. The vault decrypts private message history.

@@ -718,9 +718,72 @@ For a private room, give them:
 
 Both are required. Never give them `keys/supreme.key` or your owner password.
 
+For access across networks without port forwarding, you can start the optional quick tunnel described in section 11 and share the random `https://*.trycloudflare.com` address while it is running.
+
 ---
 
-## 11. Verification on every platform
+## 11. Optional public tunnel per platform
+
+The tunnel is never started automatically. Run it only when you need access from another network, and stop it when you are done. The address is random and changes on every start.
+
+### 11.1 Windows
+
+```bat
+winget install --id Cloudflare.cloudflared
+python tunnel.py
+```
+
+or double-click `tunnel-windows.bat`.
+
+If `cloudflared` is not on `PATH`, pass the binary explicitly:
+
+```bat
+python tunnel.py --cloudflared "C:\path\to\cloudflared.exe"
+```
+
+### 11.2 Linux
+
+```sh
+# Example: static binary
+sudo curl -L -o /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+sudo chmod +x /usr/local/bin/cloudflared
+python3 tunnel.py
+```
+
+Use your distribution package if it provides one. Stop with `Ctrl+C` or `python3 tunnel.py --stop`.
+
+### 11.3 macOS
+
+```sh
+brew install cloudflared
+python3 tunnel.py
+```
+
+### 11.4 Android / Termux
+
+```sh
+pkg install cloudflared
+python tunnel.py
+```
+
+If your Termux mirror does not provide `cloudflared`, run the tunnel on a computer and use Termux as a client on the same LAN. Keep Termux awake with `termux-wake-lock` while the tunnel or server runs.
+
+### 11.5 iOS / iSH
+
+Cloudflare does not provide a supported `cloudflared` binary for iSH. Run the tunnel on a Windows/Linux/macOS computer; the iPhone connects to the public URL in Safari. The iSH server itself remains LAN-only unless you use another tunnel that you install yourself.
+
+### 11.6 Verify and stop
+
+```sh
+python tunnel.py --status    # Tunnel: ON / OFF
+python tunnel.py --stop
+```
+
+While the tunnel is active, `http://127.0.0.1:8765/api/meta` contains a `tunnel` object with `active: true` and the URL. The web interface shows the same address in a banner with a copy button. When the tunnel stops, the banner disappears within one polling interval (20 seconds), and a manual refresh hides it immediately.
+
+---
+
+## 12. Verification on every platform
 
 The smoke test is safe to run while the real server is running. It starts its own instance on a random port with temporary data.
 

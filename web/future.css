@@ -395,6 +395,11 @@ input:focus, textarea:focus {
 .conn-badge.on::before { border-radius: 1px; box-shadow: 0 0 8px var(--ok); }
 .banner { border-bottom-color: rgba(63, 242, 255, 0.1); }
 .supreme-banner { background: linear-gradient(90deg, rgba(255, 211, 122, 0.13), rgba(255, 211, 122, 0.015)); }
+.tunnel-banner { background: linear-gradient(90deg, rgba(63, 242, 255, 0.12), rgba(63, 242, 255, 0.015)); color: #a7f3ea; }
+.tunnel-banner a { color: #8ff0e3; text-decoration: none; border-bottom: 1px dashed rgba(143, 240, 227, 0.5); word-break: break-all; }
+.tunnel-banner .banner-btn { margin-left: 6px; }
+.tunnel-info { margin-top: 4px; color: #8ff0e3; word-break: break-all; }
+@media (max-width: 720px) { .tunnel-banner { flex-wrap: wrap; } }
 .banner-dot { border-radius: 1px; transform: rotate(45deg); }
 .warn-banner { background: rgba(255, 148, 84, 0.07); }
 

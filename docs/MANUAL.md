@@ -34,6 +34,7 @@ All documentation is in English. The product interface is a single-page web appl
 24. [Search, unread state, topics, preferences, and export](#24-search-unread-state-topics-preferences-and-export)
 25. [Integrated network toolbox](#25-integrated-network-toolbox)
 26. [Encryption at rest and key rotation](#26-encryption-at-rest-and-key-rotation)
+27. [Optional public tunnel](#27-optional-public-tunnel)
 
 ---
 
@@ -50,7 +51,7 @@ The server stores accounts, rooms, messages, bans, and mutes in a local SQLite d
 The project is designed around three ideas:
 
 1. **A real IP:port server.** The address is not a metaphor; the server listens on a TCP port and serves the UI and API from it.
-2. **Private by default.** It works on a LAN without a public tunnel. It does not create a public ingress on its own.
+2. **Private by default.** It works on a LAN without a public tunnel. It does not create a public ingress unless you start `tunnel.py` yourself.
 3. **A file-gated owner.** The owner account is not automatically all-powerful. Supreme authority requires a key file that is shown once and stored only as a hash.
 
 ---
@@ -96,7 +97,7 @@ A modern browser:
 ### 3.3 Network
 
 - LAN: all devices on the same Wi-Fi or wired network.
-- Internet: a genuinely reachable server address. IPNexus does not perform NAT traversal and does not create a tunnel.
+- Internet: a genuinely reachable server address. IPNexus does not perform NAT traversal; the optional `tunnel.py` can create a Cloudflare quick tunnel that you start manually.
 
 ---
 
@@ -581,8 +582,8 @@ Phone / laptop  ──Wi-Fi──►  Router  ──►  Server 192.168.1.20:876
 ```
 
 - No router port forwarding.
-- No public tunnel.
-- No exposure to the internet.
+- No automatic public tunnel. The optional `tunnel.py` remains off until you run it.
+- No exposure to the internet while the tunnel is off.
 - Works when all devices are on the same subnet and client isolation is off.
 
 ### 15.2 Internet mode
@@ -593,8 +594,9 @@ To let people outside your LAN connect, the server must be reachable. Options:
 2. **Home server + port forwarding** on the router, plus a static/public address or dynamic DNS.
 3. **VPN** such as WireGuard or Tailscale that puts clients on the same private network.
 4. **Your own reverse proxy** with TLS.
+5. **The optional quick tunnel** in this repository: run `tunnel.py` on the server host and share the random `https://*.trycloudflare.com` address while it is running. See chapter 27.
 
-IPNexus itself has no NAT traversal, no relay, and no built-in public tunnel. If the network cannot reach the server, the chat cannot work; this is a network limitation, not a UI bug.
+IPNexus itself has no NAT traversal and no relay, and it never starts a tunnel on its own. The optional quick tunnel is started by you as a separate process. If the network cannot reach the server, the chat cannot work; this is a network limitation, not a UI bug.
 
 ### 15.3 Ports
 
@@ -885,12 +887,12 @@ If a phone request never appears, the request never reached the server. If it ap
 - Single server process, single SQLite database. No horizontal scaling.
 - Messages are plain text, not HTML or Markdown.
 - History is limited per request (200 recent, 500 incremental).
-- No file upload, voice, video, or image messages.
+- Files are generic attachments; there is no inline image preview, voice message, or video player.
 - No typing indicator, read receipt, or message editing.
 - No account deletion in the UI.
 - No password recovery without an existing session.
 - No E2E encryption.
-- No NAT traversal or public tunnel.
+- No automatic NAT traversal or automatic tunnel; the optional quick tunnel starts only when you run `tunnel.py`.
 - No SMS verification.
 - Room passwords are 8 characters from a fixed alphabet; suitable for a private group, not a high-security secret.
 - The owner key is a bearer file; there is no hardware token or second factor.
@@ -1206,6 +1208,104 @@ Rotation keeps old data keys that are still referenced by at least one message. 
 The security panel displays generation, active key id, retained key count, last rotation reason, watcher count, rotation interval, and TLS status. The supreme administrator sees a manual rotate button; ordinary users can view status but cannot rotate. A rotation broadcasts a `security` SSE event and the panel updates without reloading.
 
 `data/security.log` records timestamps, generation, reason, and retained key count. It does not record message text or key bytes.
+
+---
+
+## 27. Optional public tunnel
+
+### 27.1 What it is
+
+IPNexus includes `tunnel.py`, a small standard-library wrapper around the Cloudflare `cloudflared` binary. It creates a **quick tunnel**: an outbound connection from your computer to Cloudflare that receives a random `https://<words>.trycloudflare.com` address and forwards requests to `http://127.0.0.1:8765`.
+
+The tunnel is always opt-in:
+
+- the server never starts it;
+- the server never downloads `cloudflared`;
+- while it is off, IPNexus is LAN-only;
+- while it is on, the random address works from any network, including cellular data;
+- when it stops, the address stops working and disappears from the UI.
+
+### 27.2 Install cloudflared
+
+| Platform | Command |
+| --- | --- |
+| Windows | `winget install --id Cloudflare.cloudflared` |
+| macOS | `brew install cloudflared` |
+| Debian/Ubuntu | follow the official `.deb` repository instructions |
+| Other Linux | download the static binary from Cloudflare's download page and put it on `PATH` |
+| Termux | `pkg install cloudflared` if available; otherwise run the tunnel on a computer |
+| iOS/iSH | not supported by Cloudflare; use the iPhone as a client of a tunnel running on a computer |
+
+Official page: `https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/`
+
+`tunnel.py` finds `cloudflared` on `PATH`, in the project directory, in `tools/`, or via `--cloudflared PATH`. You can also set the `CLOUDFLARED` environment variable.
+
+### 27.3 Start and stop
+
+Start IPNexus first, then in a second terminal:
+
+```sh
+# Windows
+python tunnel.py
+# or double-click tunnel-windows.bat
+
+# Linux / macOS / Termux
+python3 tunnel.py
+
+# custom binary or port
+python tunnel.py --port 8765 --cloudflared /opt/cloudflared
+```
+
+Wait for a line like:
+
+```text
+ PUBLIC TUNNEL ACTIVE
+ https://quiet-river-1234.trycloudflare.com
+```
+
+The web interface shows a banner with the same address and a copy button. The address is written to `data/tunnel.json` while the tunnel is alive; the server exposes it through `/api/meta` only when the heartbeat is fresh.
+
+Stop with `Ctrl+C` in the tunnel window, or from another terminal:
+
+```sh
+python tunnel.py --stop
+python tunnel.py --status
+```
+
+Closing the window also stops cloudflared. The server keeps running and LAN access is unaffected.
+
+### 27.4 What the address means
+
+- It is public: anyone who knows it can load the login and registration page.
+- It is random and changes on every start; it is not a stable hostname.
+- Registration, login, setup, and message sending keep all existing rate limits.
+- The first-run setup code is still required; an exposed setup page is not an open owner account.
+- Supreme powers still require `keys/supreme.key`; the tunnel does not change authority.
+- The quick tunnel terminates TLS at Cloudflare, so the browser uses HTTPS. Cloudflare can see traffic metadata and, by definition, forwards plaintext HTTP to your local server.
+- Do not post the address in public places while it is active.
+
+### 27.5 When to use something else
+
+Use a named Cloudflare tunnel, a VPS with a reverse proxy, or a VPN when you need:
+
+- a stable hostname;
+- access control at the edge;
+- multiple simultaneous services;
+- long-running availability;
+- an audit trail or WAF rules.
+
+A quick tunnel is for temporary personal access, not a production hosting platform.
+
+### 27.6 Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| `cloudflared was not found` | Install it, put it on `PATH`, or pass `--cloudflared`. |
+| No URL appears | cloudflared may be blocked by a firewall/proxy; run `cloudflared tunnel --url http://127.0.0.1:8765` manually and read its output. |
+| URL returns 502 | IPNexus is not running on the chosen port, or the port is wrong. |
+| URL worked, then stopped | The tunnel process exited or the window was closed. Start it again; the address changes. |
+| UI banner not showing | The server checks `data/tunnel.json` freshness (45 seconds). Refresh the page or wait for the 20-second poll. |
+| Tunnel starts but phone cannot log in | The page is reachable; check credentials, rate limits, and cookies. The tunnel does not bypass authentication. |
 
 ---
 

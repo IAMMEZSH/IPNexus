@@ -191,6 +191,12 @@
       <span>最高权限未激活：没有密钥文件，即使账号密码正确也不能踢人、禁言或免密进房。</span>
       <button type="button" id="btn-banner-activate" class="banner-btn">导入密钥</button>
     </div>
+    <div id="tunnel-banner" class="banner tunnel-banner hidden">
+      <span class="banner-dot" aria-hidden="true"></span>
+      <span>公网隧道已开启：</span>
+      <a id="tunnel-link" href="#" target="_blank" rel="noopener"></a>
+      <button type="button" id="btn-tunnel-copy" class="banner-btn">复制</button>
+    </div>
     <div id="conn-warning" class="banner warn-banner hidden">实时连接已断开，正在自动重连…</div>
     <div id="room-topic" class="room-topic hidden">
       <b>公告</b><span id="room-topic-text"></span>

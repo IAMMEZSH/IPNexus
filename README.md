@@ -28,6 +28,7 @@ The server is intentionally small: Python 3.9+ standard library only, one SQLite
 - [Security model and limits](#security-model-and-limits)
 - [Data, backup, and upgrade](#data-backup-and-upgrade)
 - [Network and firewall notes](#network-and-firewall-notes)
+- [Optional public tunnel](#optional-public-tunnel)
 - [Troubleshooting](#troubleshooting)
 - [Project layout](#project-layout)
 - [Documentation](#documentation)
@@ -47,6 +48,7 @@ The server is intentionally small: Python 3.9+ standard library only, one SQLite
 | Private rooms | A private room has a random 6-digit number and an 8-character password. **Both are required** to enter. The number is masked for people who are not members. |
 | Room creator | The creator can see the room number, reset the room password, and leave the room. Each account can create up to 10 rooms. |
 | LAN discovery | The **LAN** button sends a UDP broadcast on port `39001`; other IPNexus servers on the same subnet answer with their address. |
+| Optional public tunnel | Off by default. Run `tunnel.py` yourself to start a Cloudflare quick tunnel and receive a random `https://*.trycloudflare.com` address; stop it and the address disappears. |
 | Real-time presence | Online state, multiple browser windows, join/leave, kick, mute, and message events are delivered over SSE. |
 | Supreme administrator | A file-gated owner account. The owner has a gold avatar frame and is immune to kick/mute. The owner can enter locked rooms without the room password when supreme authority is active. |
 | Moderation | The activated supreme administrator can kick a user from any room (which also bans that user from re-entering) and mute a user temporarily or permanently. |
@@ -465,18 +467,45 @@ Upgrade by replacing `server.py`, `web/`, the launchers, and the docs while keep
 4. Allow inbound TCP 8765 (or your chosen port) through the host firewall.
 5. For LAN discovery, allow inbound/outbound UDP 39001 on the same subnet.
 
-The server does not choose a public address and does not open a tunnel. If you see a `trycloudflare.com` or similar URL anywhere, it is not from this project.
+The server does not open a public address by itself. LAN access works as soon as the server starts. For access across networks, either use your own port forward, VPS, VPN, or reverse proxy, or start the optional Cloudflare quick tunnel described below.
 
 ### Internet
 
 To chat across networks you need one of:
 
+- the optional quick tunnel in this repository,
 - a server with a public IPv4/IPv6 address,
 - a VPS,
 - a router port-forward you control,
 - a reverse proxy or VPN you control.
 
-Use HTTPS/TLS in that case. Do not expose a plain HTTP password prompt to the internet.
+The quick tunnel terminates TLS at Cloudflare and forwards to your local server. Any other public exposure should use HTTPS/TLS. Do not expose a plain HTTP password prompt to the internet.
+
+### Optional public tunnel
+
+IPNexus stays LAN-only until **you** start the tunnel. Nothing is exposed automatically, and no tunnel process is bundled or launched by the server.
+
+1. Install the `cloudflared` binary:
+   - Windows: `winget install --id Cloudflare.cloudflared`
+   - macOS: `brew install cloudflared`
+   - Linux: use the `.deb`/`.rpm` or the static binary from the official download page
+   - Termux: `pkg install cloudflared` if your mirror provides it; otherwise run the tunnel on a computer
+   - iOS/iSH: there is no supported cloudflared binary; use Safari on the iPhone as a client of a tunnel running on a computer
+2. Keep IPNexus running on port `8765`.
+3. Start the tunnel yourself:
+   - Windows: double-click `tunnel-windows.bat`, or run `python tunnel.py`
+   - Linux/macOS/Termux: `python3 tunnel.py`
+   - Custom port or binary: `python tunnel.py --port 8765 --cloudflared /path/to/cloudflared`
+4. The script prints a random address such as `https://quiet-river-1234.trycloudflare.com` and writes it to `data/tunnel.json`. The web interface shows a banner with the address and a copy button.
+5. Keep the script window open. Press `Ctrl+C`, or run `python tunnel.py --stop`, to close the tunnel. The public address disappears; LAN access continues to work.
+
+Important:
+
+- The random address changes every time you start the tunnel.
+- Anyone who has the address and a valid account can reach the login page. Registration, login, and setup remain rate-limited, and the first-run setup code is still required.
+- Supreme powers still require the imported key file; exposing the server does not grant them.
+- A quick tunnel is intended for personal, temporary access. For an always-on public service, use a named Cloudflare tunnel or your own reverse proxy with a stable hostname, TLS, backups, and monitoring.
+- Do not share the address publicly. Treat it as a secret while the tunnel is running.
 
 ### iPhone / iPad
 
@@ -525,6 +554,9 @@ IPNexus/
   start.sh                  Linux/macOS launcher
   termux-start.sh           Android Termux launcher
   ish-start.sh              iOS iSH launcher
+  tunnel.py                 Optional Cloudflare quick tunnel (manual start only)
+  tunnel-windows.bat        Windows wrapper for tunnel.py
+  tunnel.sh                 Linux/macOS/Termux wrapper for tunnel.py
   tests/
     smoke_test.py           Isolated end-to-end smoke test (exactly 79 checks)
   docs/

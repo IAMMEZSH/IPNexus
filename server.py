@@ -802,6 +802,32 @@ def lan_urls():
     return ["{}://{}:{}".format(scheme(), ip, APP_CFG["port"]) for ip in local_ips()]
 
 
+def tunnel_status():
+    """Optional public tunnel. Off unless tunnel.py is running."""
+    path = os.path.join(APP_CFG["data_dir"], "tunnel.json")
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            raw = json.load(fh)
+        url = str(raw.get("url") or "")
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        updated = float(raw.get("updated_at") or 0)
+        active = (
+            parsed.scheme == "https"
+            and host.endswith(".trycloudflare.com")
+            and time.time() - updated <= 45
+        )
+        if not active:
+            return {"active": False, "url": None}
+        return {
+            "active": True,
+            "url": url,
+            "started_at": int(raw.get("started_at") or 0),
+        }
+    except (OSError, ValueError, TypeError):
+        return {"active": False, "url": None}
+
+
 def key_file_path():
     return os.path.join(APP_CFG["keys_dir"], "supreme.key")
 
@@ -2137,6 +2163,7 @@ class Handler(BaseHTTPRequestHandler):
             "version": VERSION,
             "setup_required": not owner_exists(),
             "lan_urls": lan_urls(),
+            "tunnel": tunnel_status(),
             "port": APP_CFG["port"],
             "tls": bool(APP_CFG["tls"]),
             "discovery_port": DISCOVERY_PORT,

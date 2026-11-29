@@ -460,6 +460,36 @@
       box.appendChild(document.createTextNode("当前地址：" + location.origin));
     }
     box.appendChild(el("div", "", "服务端口 " + (state.meta.port || location.port || "8765") + " · v" + (state.meta.version || "")));
+    if (state.meta.tunnel && state.meta.tunnel.active && state.meta.tunnel.url) {
+      box.appendChild(el("div", "tunnel-info", "公网隧道：" + state.meta.tunnel.url));
+    }
+  }
+
+  function applyTunnel(tunnel) {
+    const banner = $("#tunnel-banner");
+    if (!banner) return;
+    const url = tunnel && tunnel.active ? String(tunnel.url || "") : "";
+    const link = $("#tunnel-link");
+    banner.classList.toggle("hidden", !url);
+    state.tunnelUrl = url;
+    if (url) {
+      link.textContent = url;
+      link.href = url;
+    } else {
+      link.removeAttribute("href");
+      link.textContent = "";
+    }
+  }
+
+  async function refreshTunnel() {
+    try {
+      const meta = await api("/api/meta", { silent: true });
+      state.meta = state.meta || meta;
+      if (state.meta) state.meta.tunnel = meta.tunnel;
+      applyTunnel(meta.tunnel);
+    } catch (err) {
+      /* keep the last known state */
+    }
   }
 
   function fillGuideUrls() {
@@ -3191,6 +3221,11 @@
     $("#btn-discover").addEventListener("click", openDiscover);
     $("#btn-guide").addEventListener("click", openGuide);
     $("#btn-banner-activate").addEventListener("click", openSupreme);
+    $("#btn-tunnel-copy").addEventListener("click", () => {
+      const url = state.tunnelUrl || ($("#tunnel-link") && $("#tunnel-link").textContent) || "";
+      if (!url) return;
+      copyText(url).then((ok) => toast(ok ? "公网地址已复制" : "复制失败，请手动选择", ok ? "ok" : "err"));
+    });
 
     $("#join-form").addEventListener("submit", joinRoomSubmit);
     $("#create-form").addEventListener("submit", createRoomSubmit);
@@ -3444,6 +3479,8 @@
       return;
     }
     renderServerInfo();
+    applyTunnel(state.meta.tunnel);
+    setInterval(refreshTunnel, 20000);
     if (state.meta.setup_required) {
       showScreen("setup");
       state.booted = true;

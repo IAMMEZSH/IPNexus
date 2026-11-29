@@ -50,6 +50,10 @@ Public. Returns application metadata.
   "version": "1.0.0",
   "setup_required": false,
   "lan_urls": ["http://192.168.1.20:8765"],
+  "tunnel": {
+    "active": false,
+    "url": null
+  },
   "port": 8765,
   "tls": false,
   "discovery_port": 39001,
@@ -63,6 +67,8 @@ Public. Returns application metadata.
 ```
 
 `setup_required` is `true` only before the owner account exists. `max_file_bytes` is `null` because the application does not cap file size; the practical limit is free disk space minus the 64 MiB reserve.
+
+`tunnel` reflects the optional Cloudflare quick tunnel. `active` becomes `true` only while `tunnel.py` is running and its heartbeat in `data/tunnel.json` is fresh (45 seconds). `url` is the random `https://*.trycloudflare.com` address or `null`. The server never starts the tunnel itself; a stale or malformed file is reported as inactive.
 
 ### `GET /api/me`
 
