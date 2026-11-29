@@ -1,0 +1,516 @@
+# Troubleshooting
+
+This guide is ordered from the server outward. Diagnose one layer at a time; do not change several things at once.
+
+---
+
+## 1. Quick decision tree
+
+```text
+Server console running?
+├─ No  → start it; read the error
+└─ Yes
+   └─ http://127.0.0.1:8765/api/meta works on the server?
+      ├─ No  → port/path/Python/database problem
+      └─ Yes
+         └─ http://<LAN-IP>:8765/api/meta works on the server?
+            ├─ No  → LAN IP/firewall/listening problem
+            └─ Yes
+               └─ Another device can reach it?
+                  ├─ No  → Wi-Fi/subnet/firewall/AP isolation/VPN
+                  └─ Yes
+                     └─ Browser renders the page?
+                        ├─ No  → browser/cookie/JS/CSP problem
+                        └─ Yes → account/room/SSE problem
+```
+
+---
+
+## 2. Server will not start
+
+### 2.1 Check Python
+
+Windows:
+
+```bat
+python --version
+py -3 --version
+```
+
+Linux/macOS:
+
+```sh
+python3 --version
+```
+
+Termux:
+
+```sh
+python --version
+```
+
+iSH:
+
+```sh
+python3 --version
+```
+
+You need 3.9 or newer. If Python opens the Microsoft Store on Windows, disable the App Execution Alias or use `py -3`.
+
+### 2.2 Run from the project directory
+
+The server looks for `web/` relative to the script:
+
+```bat
+cd /d C:\path\to\IPNexus
+python server.py
+```
+
+```sh
+cd /path/to/IPNexus
+python3 server.py
+```
+
+If `web/` is missing, the server replies 404 to `/` or reports a missing file.
+
+### 2.3 Address already in use
+
+```text
+OSError: [WinError 10048] Only one usage of each socket address is normally permitted
+```
+
+or:
+
+```text
+OSError: [Errno 98] Address already in use
+```
+
+Find the process:
+
+Windows:
+
+```bat
+netstat -ano | findstr :8765
+tasklist /FI "PID eq <PID>"
+```
+
+Linux:
+
+```sh
+ss -ltnp | grep 8765
+```
+
+macOS:
+
+```sh
+lsof -nP -iTCP:8765 -sTCP:LISTEN
+```
+
+Stop the old instance or use another port:
+
+```bat
+python server.py --port 8800
+```
+
+### 2.4 Permission denied
+
+- Ports below 1024 require privileges on many systems.
+- Use 8765 or another port above 1024.
+- On Linux, do not run the server as root just to use port 80; use a reverse proxy.
+
+### 2.5 Database locked
+
+If two servers share the same `data/` directory, stop one. SQLite allows concurrent readers but one writer. Do not run the same data directory from two processes.
+
+### 2.6 Python traceback
+
+Read the first error line, not only the last. Common causes:
+
+- file permission,
+- missing `web/index.html`,
+- corrupted database,
+- port in use,
+- TLS certificate path wrong.
+
+Back up `data/` before attempting repairs.
+
+---
+
+## 3. Local HTTP does not respond
+
+On the server:
+
+```sh
+curl -i http://127.0.0.1:8765/api/meta
+```
+
+Expected:
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+```
+
+with a JSON object containing `"app": "IPNexus"`.
+
+If this fails:
+
+1. Confirm the port in the console matches the URL.
+2. Try `http://127.0.0.1:<port>/` in a browser.
+3. Check that no proxy is configured for localhost.
+4. Check the console for a Python traceback.
+5. Try another port.
+
+Windows PowerShell alternative:
+
+```powershell
+Invoke-WebRequest http://127.0.0.1:8765/api/meta -UseBasicParsing
+```
+
+---
+
+## 4. LAN IP does not respond on the server
+
+```sh
+curl -i http://192.168.1.20:8765/api/meta
+```
+
+Replace the address with the real LAN IPv4.
+
+If localhost works but the LAN IP does not:
+
+- the server may be bound to `127.0.0.1` only (IPNexus binds `0.0.0.0` by default, so this is unlikely unless the file was modified),
+- a firewall rule may block the interface,
+- the IP may belong to a virtual adapter.
+
+Find the real address:
+
+Windows:
+
+```bat
+ipconfig
+```
+
+PowerShell:
+
+```powershell
+Get-NetIPAddress -AddressFamily IPv4 |
+  Where-Object { $_.IPAddress -notlike '127.*' } |
+  Select-Object IPAddress, InterfaceAlias, PrefixOrigin
+```
+
+Linux:
+
+```sh
+ip -4 addr show
+```
+
+macOS:
+
+```sh
+ipconfig getifaddr en0
+ifconfig
+```
+
+Termux:
+
+```sh
+ifconfig
+ip -4 addr show
+```
+
+Avoid `169.254.x.x` (link-local) unless the whole network uses it. Avoid `172.x.x.x` from Docker/WSL/vEthernet unless that is the intended network.
+
+---
+
+## 5. Another device cannot connect
+
+### 5.1 Same network?
+
+- Same Wi-Fi SSID and band, or same wired LAN.
+- A phone on cellular data is not on the LAN.
+- A "guest Wi-Fi" often isolates clients from the main LAN.
+
+### 5.2 Firewall
+
+Windows (administrator):
+
+```bat
+netsh advfirewall firewall show rule name="IPNexus TCP 8765"
+```
+
+If missing:
+
+```bat
+netsh advfirewall firewall add rule name="IPNexus TCP 8765" dir=in action=allow protocol=TCP localport=8765 profile=private
+```
+
+If the active network profile is Public, either change the rule profile to `any` (less restrictive, understand the risk) or set the network to Private.
+
+Linux UFW:
+
+```sh
+sudo ufw status verbose
+sudo ufw allow 8765/tcp
+```
+
+firewalld:
+
+```sh
+sudo firewall-cmd --list-all
+sudo firewall-cmd --permanent --add-port=8765/tcp
+sudo firewall-cmd --reload
+```
+
+macOS: allow Python in **System Settings > Network > Firewall > Options**.
+
+### 5.3 Port tests
+
+From a Linux/macOS client:
+
+```sh
+nc -vz 192.168.1.20 8765
+```
+
+From Windows PowerShell:
+
+```powershell
+Test-NetConnection 192.168.1.20 -Port 8765
+```
+
+From another Windows machine:
+
+```bat
+curl -v http://192.168.1.20:8765/api/meta
+```
+
+`Connection refused` usually means nothing is listening or a firewall is rejecting. A timeout suggests routing, AP isolation, or a silent drop.
+
+### 5.4 AP isolation
+
+Router settings may call it:
+
+- AP Isolation,
+- Client Isolation,
+- Wireless Isolation,
+- Guest Network Isolation,
+- Station Isolation.
+
+Turn it off for the network that contains the server and clients, or connect both to the same non-isolated network.
+
+### 5.5 VPN and proxy
+
+- Turn off VPNs on both devices.
+- On iOS, turn off iCloud Private Relay for the Wi-Fi.
+- Disable HTTP proxies.
+- Disable DNS-based content filters that might rewrite local addresses.
+
+### 5.6 Multiple network interfaces
+
+A laptop may have Wi-Fi, Ethernet, Docker, WSL, VPN, and virtual adapters. Use the IPv4 address of the interface that is on the same subnet as the client. Do not give the client a Docker bridge address.
+
+---
+
+## 6. iPhone / iPad
+
+### 6.1 Safari checklist
+
+1. iPhone and server on the same Wi-Fi.
+2. Use Safari.
+3. **Settings > Privacy & Security > Local Network**: enable Safari (or the browser you use).
+4. Turn off VPN, Private Relay, and proxies.
+5. Open `http://<LAN-IP>:8765`, not `https://` and not a search query.
+6. If the URL was previously opened with a typo, close the tab and type it again.
+
+### 6.2 iPhone probes
+
+If the phone has Python (iSH, Pythonista, a-Shell):
+
+```sh
+python3 -c "import urllib.request;print(urllib.request.urlopen('http://192.168.1.20:8765/api/meta',timeout=5).read().decode())"
+```
+
+If the phone has Node.js:
+
+```sh
+node -e "fetch('http://192.168.1.20:8765/api/meta').then(r=>r.text()).then(console.log).catch(e=>console.error(e.message))"
+```
+
+Interpretation:
+
+| Result | Meaning |
+| --- | --- |
+| JSON with `"app": "IPNexus"` | Network path and server are fine; Safari permission/proxy/URL is the problem |
+| Timeout | Phone cannot reach the host: Wi-Fi, IP, firewall, AP isolation, VPN |
+| Connection refused | Server is not listening on that address/port |
+| DNS error | You used a hostname that does not resolve; use the IP |
+
+### 6.3 iSH limits
+
+A server running inside iSH is often not reachable from other devices, and iOS suspends it in the background. Run the server on a computer and use Safari on the iPhone as the client.
+
+### 6.4 "Private Wi-Fi Address"
+
+iOS may rotate the private Wi-Fi MAC. That does not normally break LAN HTTP. If your router has MAC-based access control, allow the current private address or disable the feature for that network.
+
+---
+
+## 7. Page loads but login fails
+
+- Confirm the username or phone and password.
+- Check Caps Lock.
+- A phone number must be attached to the account first.
+- Login failures are rate-limited; wait and retry.
+- Check `data/access.log`: a `POST /api/login 401` means the server received the attempt and rejected the credentials. No line means the request did not reach the server.
+- If the account was created before a database restore, it may not exist in the restored database.
+
+---
+
+## 8. Setup problems
+
+### 8.1 Setup page does not appear
+
+If an owner already exists, the UI shows login instead of setup. That is expected. Check:
+
+```sh
+curl http://127.0.0.1:8765/api/meta
+```
+
+`"setup_required": false` means setup is complete.
+
+### 8.2 Setup code rejected
+
+- Copy the code exactly from `data/setup_code.txt`.
+- The code is deleted after setup.
+- Repeated wrong attempts are rate-limited.
+- If setup never completed and you lost the code, stop the server, move `data/` aside, and start fresh. This creates a new empty database.
+
+### 8.3 Key never appeared
+
+The key is shown once after owner creation and written to `keys/supreme.key`. If the page was closed, check the file. If the file is also missing and you have no backup, supreme powers cannot be activated on that installation.
+
+---
+
+## 9. Supreme authority problems
+
+| Symptom | Check |
+| --- | --- |
+| No warning banner, but no moderation buttons | You may not be the owner; log in as the owner account |
+| "Supreme not active" | Import `keys/supreme.key` |
+| Import says bad key | Wrong file, wrong installation, or altered content |
+| Activation expired | 8 hours passed; import again |
+| Locked room cannot be entered | Activate supreme first, then join |
+| Moderation returns `403 supreme` | Key not active or expired |
+| Moderation returns `403 owner_immune` | The target is the owner; this is intentional |
+| Moderation returns `403 not_in_room` | The supreme owner is not a member of that room; enter it first |
+
+After activation, the server writes `supreme_until` into the current session. Restarting the server does not extend it. Logging out removes it.
+
+---
+
+## 10. Room problems
+
+### 10.1 Room number is masked
+
+The server hides the number from non-members. Join with number + password, or ask the creator. An activated supreme administrator can see it.
+
+### 10.2 Join fails even with the right password
+
+- Confirm the number is exactly 6 digits.
+- Confirm the password has no leading/trailing spaces.
+- If you were kicked, the ban blocks re-entry even with the correct password. Only supreme unban clears it.
+- If the creator reset the password, the old password no longer works.
+- Check `data/access.log` for the status and error code.
+
+### 10.3 Room disappeared
+
+Rooms are not automatically deleted. Check that you are looking at the correct server/address. A different server has a different database. Also check whether the room list needs a refresh.
+
+### 10.4 "Maximum 10 rooms"
+
+Each account can create 10 rooms. Leave or delete rooms outside the app if you need a larger limit; there is no UI to delete rooms in 1.0.0.
+
+---
+
+## 11. Messages and SSE
+
+### 11.1 Connection badge is disconnected
+
+- Refresh the page.
+- Check the server console and `data/access.log`.
+- A proxy in front of the server may be buffering SSE. Disable buffering and set a long read timeout.
+- A VPN or network change can break the stream; SSE reconnects automatically.
+
+### 11.2 A message is rejected
+
+| Code | Meaning |
+| --- | --- |
+| `not_member` | You left or were kicked; rejoin if allowed |
+| `mute` | You are muted; wait or ask for unmute |
+| `rate` | More than 12 messages in 10 seconds |
+| `auth` | Session expired; log in again |
+
+### 11.3 Messages appear twice
+
+The client de-duplicates by message id. If you see duplicates across a refresh, note the ids and check whether two server instances are writing to the same data directory.
+
+### 11.4 History is missing
+
+The initial load returns the most recent 200 messages. Older messages remain in SQLite but are not loaded by the UI in 1.0.0.
+
+---
+
+## 12. Access log
+
+`data/access.log` records the client IP, time, request line, status code, and user agent (if sent).
+
+Examples:
+
+```text
+2026-11-29 17:10:27 127.0.0.1 "GET /api/meta HTTP/1.1" 200 -
+2026-11-29 17:10:31 192.168.1.20 "GET / HTTP/1.1" 200 -
+2026-11-29 17:10:35 192.168.1.20 "POST /api/login HTTP/1.1" 401 -
+```
+
+Diagnosis:
+
+- No line from the phone: the request never reached the server.
+- A line with 200 but no UI: browser rendering/JavaScript/cookie issue.
+- 401: bad credentials or expired session.
+- 403: permission, origin, banned, or not a member.
+- 429: rate limit.
+- 500: server bug; check the console traceback.
+
+The log grows. Rotate or truncate it if disk space matters.
+
+---
+
+## 13. Resetting a development instance
+
+Stop the server. Then:
+
+```sh
+mv data data-backup
+mv keys keys-backup
+```
+
+Start again. This creates a fresh setup code and a fresh owner key. Do not do this on a production installation without a backup.
+
+To reset only sessions, delete rows from the `sessions` table with SQLite; this logs everyone out but keeps accounts and rooms. Back up first.
+
+---
+
+## 14. Collecting a useful report
+
+If you need help, include:
+
+- operating system and Python version,
+- exact command used to start the server,
+- the full traceback (redact secrets),
+- whether localhost and LAN IP work,
+- the output of `/api/meta`,
+- the relevant lines of `data/access.log` (redact IPs if needed),
+- browser and device,
+- whether a VPN/proxy is active.
+
+Never include `keys/supreme.key`, passwords, session cookies, or a full database dump in a public issue.
